@@ -81,6 +81,14 @@ h2{font-size:15px;margin:18px 0 2px}
 .sug li{padding:8px 9px;border-radius:7px;cursor:pointer;font-size:14px;line-height:1.3}
 .sug li small{display:block;color:var(--ink-3);font-size:12px}
 .sug li[aria-selected="true"],.sug li:hover{background:var(--panel)}
+.cmp{font-size:12.5px}
+.cmp th{font-size:12px;color:var(--ink-2);font-weight:600;text-align:right;padding:4px 6px;vertical-align:bottom}
+.cmp td{padding:4px 5px;white-space:nowrap}
+.cmp th{padding:4px 5px}
+.cmp .selc{background:color-mix(in srgb,var(--focus) 12%,transparent)}
+.maptabs{display:flex;gap:4px;background:var(--paper);padding:4px;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.15)}
+.maptabs button{font:inherit;font-size:13px;padding:7px 10px;border:0;border-radius:7px;background:transparent;color:var(--ink);cursor:pointer}
+.maptabs button[aria-pressed="true"]{background:var(--ink);color:var(--paper);font-weight:600}
 .selrow td{background:color-mix(in srgb,var(--focus) 10%,transparent);font-weight:600}
 .pos{color:#0f8a5f}.neg{color:#cf3434}
 .loss{width:100%;font-size:13px}
@@ -175,7 +183,7 @@ h2{font-size:15px;margin:18px 0 2px}
     <p class="sum" id="sum"></p>
     <div class="layer" role="group" aria-label="Слой карты"><button id="lyTime" aria-pressed="true">Слой: время</button><button id="lyEco" aria-pressed="false">Слой: экономика</button></div>
     <section class="eco" id="pnlBox">
-      <b class="t">Рекомендация по экономике</b>
+      <b class="t">Сравнение вариантов зоны</b>
       <div id="recText"></div>
       <div id="recBtns" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:9px"></div>
       <details style="margin-top:10px"><summary class="hint" style="cursor:pointer">Как считается</summary>
@@ -586,7 +594,7 @@ if (!Zones.economy || !Zones.byHour) {
 const D = window.ZONE_DATA, B = Zones.BANDS;
 const $ = id => document.getElementById(id);
 let cityKey = 'almaty', last = null, layer = null, pin = null, hours = [], hourRows = null, eco = null, ecoLayer = false, restName = '';
-let hermesCur = null, lastTime = null, lastProfit = null, rec = null, recTarget = null;
+let hermesCur = null, lastTime = null, lastProfit = null, rec = null, variant = 'bal';
 let mode = null, draft = [], draftLayer = null, customLines = {}, manual = { add: new Set(), remove: new Set() };
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 customLines = store.get('zones.lines') || {};
@@ -766,6 +774,7 @@ function nearestCity(p) {
 $('rest').addEventListener('change', () => {
   const r = D.cities[cityKey].rest.find(x => x[0] === $('rest').value);
   if (!r) return;
+  if (restName === r[0] && $('coords').value === `${r[1]}, ${r[2]}` && last) return; // уже открыт
   $('coords').value = `${r[1]}, ${r[2]}`;
   $('brand').value = r[0].split(/\s+/)[0];
   restName = r[0]; $('picked').textContent = '📍 ' + r[0];
@@ -857,13 +866,15 @@ function run(keepHours) {
     const lbl = (line.split(' — ')[1] || '').trim();
     extra.push([lbl || 'Новый филиал ' + (extra.length + 1), q[0], q[1]]);
   }
-  if (!keepHours) { loadEdits(); recTarget = null; }
+  if (!keepHours) { loadEdits(); variant = 'bal'; }
   const opts = { lat: p[0], lng: p[1], brand: $('brand').value, maxKm, limit, extraBranches: extra, customLines: customLines[cityKey] || [], manual, restName };
   const check = +$('check').value || 0, comm = +$('comm').value || 0, vol = +$('vol').value || 0;
   Object.assign(opts, { check, comm, vol });
   lastTime = Zones.build(D.cities[cityKey], Object.assign({ hours }, opts));
   rec = recommend(D.cities[cityKey], opts, lastTime);
-  lastProfit = recTarget != null ? Zones.build(D.cities[cityKey], Object.assign({ hours, profit: { target: recTarget } }, opts)) : null;
+  const balOk = rec && rec.bal && rec.bal.p.profit - rec.base.profit > Math.max(1000, Math.abs(rec.base.profit) * 0.03);
+  const pick = rec && (variant === 'bal' ? (balOk ? rec.bal : null) : variant === 'max' ? rec.best : null);
+  lastProfit = pick ? pick.z : null;
   last = lastProfit || lastTime;
   if (Zones.byHour && D.hourOrder && (!keepHours || !hourRows)) hourRows = Zones.byHour(D.cities[cityKey], opts, D.hourOrder);
   eco = Zones.economy ? Zones.economy(D.cities[cityKey], Object.assign({ restName }, opts), last.rings) : null;
@@ -1130,7 +1141,7 @@ function recommend(city, opts, base) {
   const opt = [];
   for (let t = -800; t <= 800; t += 100) {
     const z = Zones.build(city, Object.assign({ hours, profit: { target: t } }, opts));
-    if (z.pnl.orders >= 0.5) opt.push({ t, p: z.pnl, cells: z.counts.ok || 0 });
+    if (z.pnl.orders >= 0.5) opt.push({ t, p: z.pnl, cells: z.counts.ok || 0, z });
   }
   const better = (a, b) => (!a || b.p.profit > a.p.profit + 1) ? b : a;
   const best = opt.reduce(better, null);
@@ -1147,60 +1158,91 @@ function levers(p) {
   const fee = p.df + gap;
   return { gap, comm, check, fee };
 }
+function zStats(z, frac) {
+  let o = 0, m = 0, t = 0, cells = 0;
+  for (const x of z.hexes) {
+    const f = frac ? frac(x) : (x.status === 'ok' ? 1 : 0);
+    if (!f) continue;
+    cells += f; const w = (x.orders || 0) * f; o += w; m += w * (x.margin || 0); t += w * x.est;
+  }
+  return { orders: o, profit: m, perOrder: o ? m / o : 0, time: o ? t / o : 0, area: cells * 0.105 };
+}
 function renderPnl() {
   const box = $('pnlBox');
   if (!rec) { box.hidden = true; return; }
   box.hidden = false;
-  const fm = v => (v < 0 ? '−' : '+') + Math.abs(Math.round(v)).toLocaleString('ru-RU') + ' ₸';
+  const fm = v => (v < 0 ? '−' : '+') + Math.abs(Math.round(v)).toLocaleString('ru-RU');
+  const fk = v => Math.abs(v) >= 10000 ? (v < 0 ? '−' : '+') + Math.round(Math.abs(v) / 1000).toLocaleString('ru-RU') + ' тыс' : fm(v);
   const n = v => Math.round(v).toLocaleString('ru-RU');
   const pc = v => v.toFixed(1).replace('.', ',').replace(',0', '') + '%';
   const b = rec.base, o = eco && eco.own;
-  let html = o ? `<div class="hint" style="margin-bottom:8px">${o.name}: ${o.n.toLocaleString('ru-RU')} заказов фуда за период, в минусе ${o.neg}% заказов.</div>` : '';
-  html += `<div style="margin-bottom:8px">Сейчас (зона по времени): ~${n(b.orders)} заказов в месяц, ${fm(b.perOrder)} на заказ, <b>${fm(b.profit)}</b> в месяц.<div class="hint">Чек ${n(b.basket)} ₸, комиссия ${pc(b.comm)} — ${b.Dsrc}; заказы — ${b.Vsrc}. Свои значения можно вписать в «Условия ресторана».</div></div>`;
-  let btns = '', zoneP = b, cls;
-  // 1. Зона
-  html += '<b>1. Зона</b><br>';
-  if (recTarget != null) {
-    const z = lastProfit.pnl; zoneP = z;
-    html += `Применено: убрано ${n(rec.baseCells - (lastProfit.counts.ok || 0))} ячеек. ~${n(z.orders)} заказов (${Math.round(100 * z.orders / b.orders)}% от текущих), ${fm(z.perOrder)} на заказ, <b>${fm(z.profit)}</b> в месяц. Можно выгружать в Гермес.`;
-    btns += `<button class="mini" id="recUndo">Вернуть зону по времени</button>`;
-  } else if (!rec.best) {
-    html += 'Зона не поможет: ресторан в минусе на любом расстоянии. Смотрите условия ниже.';
-  } else if (rec.bal && rec.bal.p.profit - b.profit > Math.max(1000, Math.abs(b.profit) * 0.03)) {
-    const x = rec.bal; zoneP = x.p;
-    html += `Рекомендуем убрать ${n(rec.baseCells - x.cells)} ячеек, где заказы в минусе. Сохраним ~${n(x.p.orders)} заказов (${Math.round(100 * x.p.orders / b.orders)}%), результат <b>${fm(x.p.profit)}</b> в месяц (${fm(x.p.profit - b.profit)}).`;
-    btns += `<button class="apply" id="recApply" data-t="${x.t}">Применить зону</button>`;
-    if (rec.best && rec.best.t !== x.t && rec.best.p.profit - x.p.profit > Math.max(1000, Math.abs(x.p.profit) * 0.05))
-      html += `<div class="hint" style="margin-top:4px">Максимум прибыли — ${fm(rec.best.p.profit)} в месяц, но останется только ${Math.round(100 * rec.best.p.orders / b.orders)}% заказов. Не рекомендуем: зона станет слишком маленькой.</div>`;
-  } else {
-    html += 'Зона по экономике оптимальна: срезка ячеек без большой потери заказов результат не улучшит.';
+  const T = zStats(lastTime);
+  const cols = [];
+  if (hermesCur) {
+    const par = {}; for (const k of hermesCur.cells) { const p9 = h3.cellToParent(k, 9); par[p9] = (par[p9] || 0) + 1; }
+    cols.push({ key: 'herm', name: 'Сейчас в Гермесе', short: 'Гермес', s: zStats(lastTime, x => (par[x.h] || 0) / 7), noBtn: true });
   }
-  // 2. Условия
-  html += '<div style="margin-top:10px"><b>2. Условия, чтобы выйти в плюс</b><br>';
-  const lv = levers(zoneP);
-  if (!lv) {
-    html += `Зона уже в плюсе: ${fm(zoneP.perOrder)} на заказ. Менять условия не нужно.`;
-    cls = 'good';
-  } else {
-    cls = zoneP.profit < 0 ? 'bad' : 'warn';
+  cols.push({ key: 'time', name: 'По времени', short: 'Время', s: T });
+  const balSame = !rec.bal || rec.bal.p.profit - b.profit <= Math.max(1000, Math.abs(b.profit) * 0.03);
+  cols.push({ key: 'bal', name: 'Сбалансированная', short: 'Баланс', s: balSame ? T : zStats(rec.bal.z), same: balSame, recom: true });
+  const maxBad = !rec.best || rec.best.p.orders < 0.25 * b.orders || (rec.best.cells || 0) < 5;
+  cols.push({ key: 'max', name: 'Максимум заработка', short: 'Макс.', s: rec.best ? zStats(rec.best.z) : null, bad: maxBad });
+  const cell = (c, f) => c.s ? f(c.s) : '—';
+  const sel = c => c.key === variant || (variant === 'bal' && c.key === 'bal');
+  const row = (label, f, clsf) => `<tr><td class="hint">${label}</td>${cols.map(c => `<td class="n ${sel(c) ? 'selc' : ''} ${clsf && c.s ? clsf(c.s) : ''}">${cell(c, f)}</td>`).join('')}</tr>`;
+  let html = o ? `<div class="hint" style="margin-bottom:6px">${o.name}: ${o.n.toLocaleString('ru-RU')} заказов фуда за период, в минусе ${o.neg}% заказов.</div>` : '';
+  html += `<div class="mx" style="margin:4px 0 6px"><table class="cmp"><thead><tr><th></th>${cols.map(c => `<th class="${sel(c) ? 'selc' : ''}" title="${c.name}">${c.short}${c.recom ? '<br><span class="pos" style="font-weight:500">★</span>' : ''}</th>`).join('')}</tr></thead><tbody>` +
+    row('Заказов/мес', s => n(s.orders)) +
+    row('₸ на заказ', s => fm(s.perOrder), s => s.perOrder < 0 ? 'neg' : 'pos') +
+    row('Итого/мес', s => '<b>' + fk(s.profit) + '</b>', s => s.profit < 0 ? 'neg' : 'pos') +
+    row('Мин', s => s.time.toFixed(0)) +
+    row('Км²', s => s.area.toFixed(1).replace('.', ',')) +
+    `</tbody></table></div>`;
+  const notes = [];
+  const bal = cols.find(c => c.key === 'bal'), mx = cols.find(c => c.key === 'max');
+  if (bal.same) notes.push('Сбалансированная совпадает с зоной по времени: срезка ячеек без большой потери заказов результат не улучшит.');
+  else notes.push(`Сбалансированная сохраняет ${Math.round(100 * bal.s.orders / T.orders)}% заказов и даёт ${fm(bal.s.profit - T.profit)} ₸ в месяц к зоне по времени.`);
+  if (mx.bad) notes.push('Максимум заработка здесь не имеет смысла: остаётся слишком маленькая зона' + (rec.best ? ` (${Math.round(100 * rec.best.p.orders / b.orders)}% заказов)` : '') + '.');
+  else notes.push(`Максимум заработка оставляет только ${Math.round(100 * mx.s.orders / T.orders)}% заказов — выбирайте осознанно.`);
+  html += `<div class="hint">★ — рекомендуем. ${notes.join(' ')}</div>`;
+  // Условия для выбранного варианта
+  const curP = variant === 'time' ? lastTime.pnl : (lastProfit ? lastProfit.pnl : lastTime.pnl);
+  const vname = { time: 'зоны по времени', bal: 'сбалансированной зоны', max: 'зоны «максимум заработка»' }[variant];
+  html += `<div style="margin-top:10px"><b>Условия, чтобы выйти в плюс</b> <span class="hint">(для ${vname})</span><br>`;
+  const lv = levers(curP);
+  let cls = 'good';
+  if (!lv) html += `Зона уже в плюсе: ${fm(curP.perOrder)} ₸ на заказ. Менять условия не нужно.`;
+  else {
+    cls = curP.profit < 0 ? 'bad' : 'warn';
     const real = (cond, s) => cond ? s : `<span class="neg">${s} — нереалистично</span>`;
-    html += `Сейчас не хватает ~${n(lv.gap)} ₸ на каждый заказ. Хватит одного из вариантов:<ul style="margin:4px 0 0;padding-left:18px">` +
-      `<li>${real(lv.comm <= 35, `комиссия ${pc(zoneP.comm)} → <b>${pc(lv.comm)}</b>`)}</li>` +
-      (lv.check ? `<li>${real(lv.check <= zoneP.basket * 1.5, `средний чек ${n(zoneP.basket)} → <b>${n(lv.check)} ₸</b> (при той же комиссии)`)}</li>` : '') +
-      `<li>плата клиента за доставку ~${n(zoneP.df)} → <b>${n(lv.fee)} ₸</b> в среднем</li></ul>` +
-      `<div class="hint" style="margin-top:4px">Чек и комиссия: ${zoneP.Dsrc}. Можно комбинировать: например, половину добрать комиссией, половину — чеком.</div>`;
+    html += `Не хватает ~${n(lv.gap)} ₸ на каждый заказ. Хватит одного из вариантов:<ul style="margin:4px 0 0;padding-left:18px">` +
+      `<li>${real(lv.comm <= 35, `комиссия ${pc(curP.comm)} → <b>${pc(lv.comm)}</b>`)}</li>` +
+      (lv.check ? `<li>${real(lv.check <= curP.basket * 1.5, `средний чек ${n(curP.basket)} → <b>${n(lv.check)} ₸</b> (при той же комиссии)`)}</li>` : '') +
+      `<li>плата клиента за доставку ~${n(curP.df)} → <b>${n(lv.fee)} ₸</b> в среднем</li></ul>`;
   }
-  html += '</div>';
+  html += `<div class="hint" style="margin-top:6px">Чек ${n(b.basket)} ₸, комиссия ${pc(b.comm)} — ${b.Dsrc}; заказы — ${b.Vsrc}. Свои значения можно вписать в «Условия ресторана».</div></div>`;
   box.className = 'eco ' + cls;
   $('recText').innerHTML = html;
-  $('recBtns').innerHTML = btns;
-  const ap = id => { const el = $(id); if (el) el.onclick = () => { recTarget = +el.dataset.t; run(true); }; };
-  ap('recApply');
-  if ($('recUndo')) $('recUndo').onclick = () => { recTarget = null; run(true); };
+  $('recBtns').innerHTML = cols.filter(c => !c.noBtn).map(c => `<button class="${c.key === variant ? 'apply' : 'mini'}" data-v="${c.key}" ${c.key === 'max' && (!rec.best) ? 'disabled' : ''}>${c.name}</button>`).join('');
+  $('recBtns').querySelectorAll('button').forEach(bt => bt.onclick = () => { variant = bt.dataset.v; run(true); });
+  $('recText').querySelectorAll('th').forEach((th, i) => { const c = cols[i - 1]; if (c && !c.noBtn) { th.style.cursor = 'pointer'; th.onclick = () => { variant = c.key; run(true); }; } });
+  renderMapTabs(cols);
   const p = lastTime.pnl;
-  $('pnlNote').innerHTML = `Для каждой ячейки считается ожидаемая маржа на заказ (CM2 без флэта) и ожидаемые заказы в месяц. Доход с заказа без доставки и курьера ~${n(p.R)} ₸ (${p.Rsrc}); плата за доставку и стоимость курьера — средние по городу на это расстояние. Спрос ~${n(p.V)} заказов в месяц (${p.Vsrc}). Рекомендуемая зона — с наибольшим результатом при сохранении не меньше ${Math.round(KEEP * 100)}% заказов. Это оценка, а не точный прогноз.`;
+  $('pnlNote').innerHTML = `Для каждой ячейки считается ожидаемая маржа на заказ (CM2 без флэта) и ожидаемые заказы в месяц. Доход с заказа без доставки и курьера ~${n(p.R)} ₸ (${p.Rsrc}); плата за доставку и стоимость курьера — средние по городу на это расстояние. Спрос ~${n(p.V)} заказов в месяц (${p.Vsrc}). «Сбалансированная» — зона с наибольшим результатом при сохранении не меньше ${Math.round(KEEP * 100)}% заказов. Это оценка, а не точный прогноз. На карту и в выгрузку для Гермеса идёт выбранный вариант.`;
 }
-['check', 'comm', 'vol'].forEach(id => { $(id).addEventListener('change', () => { recTarget = null; if (last) run(true); }); $(id).addEventListener('keydown', e => { if (e.key === 'Enter') { recTarget = null; if (last) run(true); else go(); } }); });
+let tabCtl = null;
+function renderMapTabs(cols) {
+  if (!tabCtl) {
+    tabCtl = L.control({ position: 'topright' });
+    tabCtl.onAdd = () => { const d = L.DomUtil.create('div', 'maptabs'); L.DomEvent.disableClickPropagation(d); return d; };
+    tabCtl.addTo(map);
+  }
+  const d = tabCtl.getContainer();
+  d.innerHTML = cols.filter(c => !c.noBtn).map(c => `<button data-v="${c.key}" aria-pressed="${c.key === variant}">${c.name}</button>`).join('');
+  d.querySelectorAll('button').forEach(bt => bt.onclick = e => { L.DomEvent.stop(e); variant = bt.dataset.v; setTimeout(() => run(true), 0); });
+}
+
+['check', 'comm', 'vol'].forEach(id => { $(id).addEventListener('change', () => { if (last) run(true); }); $(id).addEventListener('keydown', e => { if (e.key === 'Enter') { if (last) run(true); else go(); } }); });
 
 function renderHermesInfo() {
   if (!hermesCur) return;
