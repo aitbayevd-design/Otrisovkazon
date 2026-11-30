@@ -636,7 +636,7 @@ function setCity(k, move) {
   cityKey = k; renderCities();
   const c = D.cities[k];
   $('restList').innerHTML = c.rest.map(r => `<option value="${r[0].replace(/"/g, '&quot;')}">`).join('');
-  $('foot').textContent = `Данные: доставки ${c.name} за ${c.period}, ${c.orders.toLocaleString('ru-RU')} заказов. Обновлено ${D.updated.split('-').reverse().join('.')}.`;
+  $('foot').textContent = `Данные: доставки ${c.name} за ${c.period}, ${c.orders.toLocaleString('ru-RU')} заказов. Обновлено ${D.updated.split('-').reverse().join('.')}. Версия дашборда: 2026-11-27b.`;
   renderLosses(); renderLines(); dealPlaceholders();
   if (move) { map.setView(c.center, c.zoom); clearZone(); }
 }
