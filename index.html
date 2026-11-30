@@ -455,15 +455,26 @@ window.ZONE_DATA = {"updated":"2026-11-12","cities":{"almaty":{"name":"Алма�
       let wsum = 0;
       for (const x of hexes) {
         const ring = prof.rings[x.r];
-        const k = Math.min(7, Math.floor(x.d * DETOUR));
-        const b = um.band[k];
+        // плавно по точному пути: интерполяция между серединами километровых интервалов
+        const rk = x.d * DETOUR, pos = Math.min(7, Math.max(0, rk - 0.5)), k0 = Math.floor(pos), k1 = Math.min(7, k0 + 1), f = pos - k0;
+        const df = um.band[k0].df * (1 - f) + um.band[k1].df * f, cour = um.band[k0].cour * (1 - f) + um.band[k1].cour * f;
+        const k = Math.min(7, Math.floor(rk));
         const tf = Math.min(1.5, Math.max(0.8, (ring.leg + (x.adj || 0)) / Math.max(1, ring.leg)));
-        x.margin = um.R + b.df - b.cour * tf;
+        x.margin = um.R + df - cour * tf; x.df = df;
         x.w = (x.nearby + 1) * um.g[k];
         if (x.status !== 'branch' && x.status !== 'empty') wsum += x.w;
       }
       for (const x of hexes) x.orders = wsum ? um.V * x.w / wsum : 0;
-      if (opts.profit) for (const x of hexes) if (x.status === 'ok' && x.margin < opts.profit.target && !(man.add && man.add.has(x.h))) { x.status = 'loss'; x.why = 'убрано по экономике: заказ здесь в минусе'; }
+      if (opts.profit) {
+        const lim = opts.profit.target - (opts.profit.tol == null ? 50 : opts.profit.tol);   // допуск, чтобы не рвать края
+        for (const x of hexes) if (x.status === 'ok' && x.margin < lim && !(man.add && man.add.has(x.h))) { x.status = 'loss'; x.why = 'убрано по экономике: заказ здесь в минусе'; }
+        // заполняем «дырки»: убранная ячейка, окружённая зоной, возвращается
+        const okS = new Set(hexes.filter(x => x.status === 'ok').map(x => x.h));
+        for (let it = 0; it < 2; it++) for (const x of hexes) if (x.status === 'loss') {
+          const nb = H3.gridDisk(x.h, 1).filter(q => q !== x.h);
+          if (nb.filter(q => okS.has(q)).length >= 5) { x.status = 'ok'; x.why = ''; okS.add(x.h); }
+        }
+      }
     }
     const okSet = new Set(hexes.filter(x => x.status === 'ok').map(x => x.h));
     okSet.add(origin);
@@ -491,7 +502,7 @@ window.ZONE_DATA = {"updated":"2026-11-12","cities":{"almaty":{"name":"Алма�
     if (um) {
       let o = 0, m = 0;
       let df = 0;
-      for (const x of hexes) if (x.status === 'ok') { o += x.orders; m += x.orders * x.margin; df += x.orders * um.band[Math.min(7, Math.floor(x.d * DETOUR))].df; }
+      for (const x of hexes) if (x.status === 'ok') { o += x.orders; m += x.orders * x.margin; df += x.orders * (x.df || 0); }
       pnl = { orders: o, profit: m, perOrder: o ? m / o : 0, R: um.R, Rsrc: um.Rsrc, V: um.V, Vsrc: um.Vsrc, df: o ? df / o : 0, basket: um.basket, comm: um.comm, Dsrc: um.Dsrc, pay: um.pay };
     }
     return { hours: selHours(opts), extraSrc: 'передача клиенту', point: p, rings: prof.rings, neighborOrders: prof.neighborOrders, hexes, outline, branches, counts, maxKm, limit, pnl };
