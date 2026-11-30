@@ -459,15 +459,15 @@ window.ZONE_DATA = {"updated":"2026-11-12","cities":{"almaty":{"name":"Алма�
         const rk = x.d * DETOUR, pos = Math.min(7, Math.max(0, rk - 0.5)), k0 = Math.floor(pos), k1 = Math.min(7, k0 + 1), f = pos - k0;
         const df = um.band[k0].df * (1 - f) + um.band[k1].df * f, cour = um.band[k0].cour * (1 - f) + um.band[k1].cour * f;
         const k = Math.min(7, Math.floor(rk));
-        const tf = Math.min(1.5, Math.max(0.8, (ring.leg + (x.adj || 0)) / Math.max(1, ring.leg)));
-        x.margin = um.R + df - cour * tf; x.df = df;
+        // маржа зависит от расстояния: локальные отклонения по времени слишком шумные рядом с рестораном
+        x.margin = um.R + df - cour; x.df = df;
         x.w = (x.nearby + 1) * um.g[k];
         if (x.status !== 'branch' && x.status !== 'empty') wsum += x.w;
       }
       for (const x of hexes) x.orders = wsum ? um.V * x.w / wsum : 0;
       if (opts.profit) {
         const lim = opts.profit.target - (opts.profit.tol == null ? 50 : opts.profit.tol);   // допуск, чтобы не рвать края
-        for (const x of hexes) if (x.status === 'ok' && x.margin < lim && !(man.add && man.add.has(x.h))) { x.status = 'loss'; x.why = 'убрано по экономике: заказ здесь в минусе'; }
+        for (const x of hexes) if (x.status === 'ok' && x.h !== origin && x.margin < lim && !(man.add && man.add.has(x.h))) { x.status = 'loss'; x.why = 'убрано по экономике: заказ здесь в минусе'; }
         // заполняем «дырки»: убранная ячейка, окружённая зоной, возвращается
         const okS = new Set(hexes.filter(x => x.status === 'ok').map(x => x.h));
         for (let it = 0; it < 2; it++) for (const x of hexes) if (x.status === 'loss') {
@@ -1214,6 +1214,7 @@ function renderPnl() {
   if (bal.same) notes.push('Сбалансированная совпадает с зоной по времени: срезка ячеек без большой потери заказов результат не улучшит.');
   else notes.push(`Сбалансированная сохраняет ${Math.round(100 * bal.s.orders / T.orders)}% заказов и даёт ${fm(bal.s.profit - T.profit)} ₸ в месяц к зоне по времени.`);
   if (mx.bad) notes.push('Максимум заработка здесь не имеет смысла: остаётся слишком маленькая зона' + (rec.best ? ` (${Math.round(100 * rec.best.p.orders / b.orders)}% заказов)` : '') + '.');
+  else if (mx.s && mx.s.orders >= 0.97 * T.orders) notes.push('Максимум заработка совпадает с зоной по времени.');
   else notes.push(`Максимум заработка оставляет только ${Math.round(100 * mx.s.orders / T.orders)}% заказов — выбирайте осознанно.`);
   html += `<div class="hint">★ — рекомендуем. ${notes.join(' ')}</div>`;
   // Условия для выбранного варианта
