@@ -3,254 +3,347 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Зона доставки ресторана</title>
+<title>Зоны доставки</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&display=swap">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;650;700&family=Unbounded:wght@500;600&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <style>
 :root{
-  --ink:#1c2230; --ink-2:#4b5466; --ink-3:#7c8597;
-  --paper:#ffffff; --panel:#f6f7f9; --line:#dfe3ea;
-  --bag:#ffc21a; --bag-ink:#3a2a00; --focus:#3b73d9; --warn:#cf3434;
+  --ink:#1F2A37; --ink-2:#4A5668; --ink-3:#727D8E;
+  --paper:#FFFFFF; --panel:#EEF2F6; --line:#D5DCE5; --line-2:#C2CBD7;
+  --bag:#FFC21A; --bag-ink:#2B2100;
+  --route:#2E5BDA; --focus:var(--route);
+  --profit:#0E7A55; --loss:#C5352B; --warn:var(--loss); --amber:#9A6A00;
+  --r-s:6px; --r-m:10px; --r-l:16px;
 }
 @media (prefers-color-scheme:dark){
-  :root{--ink:#eceef3;--ink-2:#b9c0cd;--ink-3:#8a93a4;--paper:#161a22;--panel:#1d222c;--line:#313847;--bag-ink:#2a1e00}
+  :root{--ink:#E7ECF2;--ink-2:#B3BDCA;--ink-3:#8C98A8;--paper:#1B2330;--panel:#141B25;--line:#2C3747;--line-2:#3A4659;--bag-ink:#2B2100;--route:#7A9CF2;--profit:#3DB78C;--loss:#F07468;--amber:#E0B34D}
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
-body{font-family:"Golos Text",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--paper);font-size:15px;line-height:1.45}
-.app{display:grid;grid-template-columns:400px minmax(0,1fr);height:100%}
-aside{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:22px 22px 28px}
-#map{height:100%;background:#e8e8e4}
-h1{font-size:22px;line-height:1.2;margin:0 0 4px;font-weight:700;letter-spacing:-.01em}
-.lead{color:var(--ink-2);margin:0 0 20px;font-size:14px}
-fieldset{border:0;padding:0;margin:0 0 18px}
-legend,label.t{display:block;font-weight:600;font-size:14px;margin-bottom:7px}
-.hint{color:var(--ink-3);font-size:13px;margin-top:5px}
-.seg{display:grid;grid-template-columns:repeat(3,1fr);background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
-.seg button{border:0;background:transparent;color:var(--ink);padding:8px 6px;border-radius:7px;font:inherit;font-size:14px;cursor:pointer}
-.seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper);font-weight:600}
-input[type=text],input[type=number],textarea{width:100%;resize:vertical;font:inherit;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--paper);color:var(--ink)}
-input:focus-visible,button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+body{font-family:"Onest",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--paper);font-size:15px;line-height:1.5;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+button,input,textarea{font:inherit;color:inherit}
+.app{display:grid;grid-template-columns:420px minmax(0,1fr);height:100%}
+aside{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:26px 24px 32px}
+#map{height:100%;background:#E3E7EC}
+
+/* шапка */
+.brandline{margin:0 0 26px}
+h1{font-family:"Unbounded",sans-serif;font-weight:600;font-size:21px;line-height:1.15;letter-spacing:-.01em;margin:0 0 8px}
+.lead{color:var(--ink-2);margin:0;font-size:14px;max-width:36ch}
+
+/* маршрутный лист: шаги, соединённые пунктиром */
+.route{list-style:none;margin:0;padding:0;counter-reset:stop}
+.stop{position:relative;padding:0 0 26px 42px}
+.stop::before{counter-increment:stop;content:counter(stop);position:absolute;left:0;top:0;width:28px;height:28px;border-radius:50%;
+  background:var(--paper);border:2px solid var(--ink);font-weight:700;font-size:13px;line-height:24px;text-align:center;color:var(--ink)}
+.stop::after{content:"";position:absolute;left:13px;top:34px;bottom:6px;border-left:2px dashed var(--line-2)}
+.stop:last-child{padding-bottom:4px}
+.stop:last-child::after{display:none}
+body.has-zone .stop::before{background:var(--ink);color:var(--paper)}
+body.has-zone .stop:last-child::before{background:var(--bag);border-color:var(--bag);color:var(--bag-ink)}
+.stop > h2{font-size:17px;line-height:28px;font-weight:650;margin:0 0 12px}
+.field{margin:0 0 14px}
+.field:last-child{margin-bottom:0}
+label.t,.legend{display:block;font-weight:600;font-size:13.5px;margin:0 0 6px;color:var(--ink)}
+.hint{color:var(--ink-3);font-size:13px;line-height:1.45;margin-top:6px}
+fieldset{border:0;padding:0;margin:0}
+
+/* поля */
+input[type=text],input[type=number],textarea{width:100%;padding:10px 12px;border:1px solid var(--line-2);border-radius:var(--r-m);background:var(--paper);resize:vertical}
+input::placeholder,textarea::placeholder{color:var(--ink-3)}
+input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-visible,label.mini:focus-within{outline:2px solid var(--route);outline-offset:2px}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.go{width:100%;border:0;background:var(--bag);color:var(--bag-ink);font:inherit;font-weight:700;font-size:16px;padding:13px;border-radius:11px;cursor:pointer}
-.go:hover{filter:brightness(.96)}
-.err{color:var(--warn);font-size:13px;margin-top:8px;min-height:1em}
-#result{margin-top:22px;border-top:1px solid var(--line);padding-top:18px}
-#result[hidden]{display:none}
-.sum{font-size:14px;color:var(--ink-2);margin:0 0 12px}
-.sum b{color:var(--ink)}
-table{width:100%;border-collapse:collapse;font-size:14px;margin-bottom:14px}
-th{text-align:left;font-weight:500;color:var(--ink-3);font-size:12.5px;padding:0 0 6px}
-td{padding:5px 0;border-top:1px solid var(--line)}
-td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
-.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:8px;vertical-align:-1px}
-.keys{display:grid;gap:5px;font-size:13px;color:var(--ink-2);margin-bottom:16px}
-.keys span.k{display:inline-block;width:14px;height:10px;margin-right:8px;border-radius:2px;vertical-align:0}
-.exp{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.exp button{font:inherit;font-size:14px;padding:9px;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:9px;cursor:pointer}
-.exp button.wide{grid-column:1/-1}
+
+/* сегменты: город, часы, слои, фильтры */
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+.seg button{flex:1 1 auto;padding:7px 12px}
+.seg button,.hours button,.allday,.layer button{border:1px solid var(--line-2);background:var(--paper);padding:7px 6px;border-radius:var(--r-s);font-size:13.5px;cursor:pointer;line-height:1.25}
+.seg button[aria-pressed="true"],.hours button[aria-pressed="true"],.allday[aria-pressed="true"],.layer button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--paper);font-weight:600}
 .hours{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin-top:6px}
-.hours button,.allday{font:inherit;font-size:13px;padding:6px 0;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:7px;cursor:pointer;font-variant-numeric:tabular-nums}
-.allday{width:100%;padding:7px}
-.hours button[aria-pressed="true"],.allday[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink);font-weight:600}
-.mx{overflow-x:auto;margin:6px 0 14px;border:1px solid var(--line);border-radius:9px;background:var(--paper)}
-.mx table{margin:0;font-size:11.5px;border-collapse:separate;border-spacing:0}
-.mx th,.mx td{padding:4px 3px;text-align:center;border:0;white-space:nowrap;font-variant-numeric:tabular-nums}
+.hours button{padding:6px 0;font-size:13px}
+.allday{width:100%}
+.layer{display:flex;gap:4px;margin:0 0 14px}
+.layer button{flex:1}
+
+details.more{margin-top:10px}
+details.more > summary{cursor:pointer;font-size:13.5px;color:var(--route);list-style:none}
+details.more > summary::-webkit-details-marker{display:none}
+details.more > summary::before{content:"+";display:inline-block;width:14px;font-weight:700}
+details.more[open] > summary::before{content:"−"}
+details.more > div{margin-top:10px}
+
+/* кнопки */
+.go{width:100%;border:0;background:var(--bag);color:var(--bag-ink);font-weight:700;font-size:16px;padding:14px;border-radius:var(--r-m);cursor:pointer}
+.go:hover{background:#F2B500}
+.go.sec{background:var(--ink);color:var(--paper);font-size:15px;padding:12px}
+.go.sec:hover{background:#2C3A4C}
+.err{color:var(--loss);font-size:13.5px;margin-top:8px;min-height:1em}
+.mini,.exp button,.tools button{border:1px solid var(--line-2);background:var(--paper);padding:8px 10px;border-radius:var(--r-s);font-size:13.5px;cursor:pointer;text-align:center}
+.mini:hover,.exp button:hover,.tools button:hover,.seg button:hover,.hours button:hover,.layer button:hover{border-color:var(--ink-3)}
+.apply{border:1px solid var(--ink);background:var(--ink);color:var(--paper);padding:8px 12px;border-radius:var(--r-s);font-size:13.5px;font-weight:600;cursor:pointer}
+.exp{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.exp .wide{grid-column:1/-1}
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.tools button[aria-pressed="true"]{background:var(--route);border-color:var(--route);color:#fff;font-weight:600}
+.mode{display:none;margin-top:8px;padding:10px 12px;border-radius:var(--r-m);background:color-mix(in srgb,var(--route) 10%,var(--paper));font-size:13.5px}
+.mode.on{display:block}
+.lines{margin:8px 0 0;padding:0;list-style:none;font-size:13.5px}
+.lines li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line)}
+
+/* подсказки адресов */
+.sugwrap{position:relative}
+.sug{position:absolute;z-index:1000;left:0;right:0;top:calc(100% + 4px);margin:0;padding:4px;list-style:none;background:var(--paper);border:1px solid var(--line-2);border-radius:var(--r-m);box-shadow:0 10px 28px rgba(20,30,45,.16);max-height:300px;overflow:auto}
+.sug li{padding:8px 10px;border-radius:var(--r-s);cursor:pointer;font-size:14px;line-height:1.3}
+.sug li small{display:block;color:var(--ink-3);font-size:12.5px}
+.sug li[aria-selected="true"],.sug li:hover{background:var(--panel)}
+
+/* результат */
+#result{margin-top:30px;padding-top:24px;border-top:2px solid var(--ink)}
+#result[hidden]{display:none}
+.block{margin:0 0 26px}
+.block > h2,section > h2{font-size:17px;font-weight:650;margin:0 0 10px;line-height:1.3}
+.sum{font-size:14px;color:var(--ink-2);margin:0 0 14px}
+.sum b{color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:500;color:var(--ink-3);font-size:12.5px;padding:0 0 6px}
+td{padding:6px 0;border-top:1px solid var(--line)}
+td.n,th.n{text-align:right}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:8px;vertical-align:-1px}
+.keys{display:grid;gap:5px;font-size:13px;color:var(--ink-2);margin:12px 0 0}
+.keys span.k{display:inline-block;width:14px;height:10px;margin-right:8px;border-radius:2px;vertical-align:0}
+.pos{color:var(--profit)}.neg{color:var(--loss)}
+
+/* решение по экономике */
+.eco{padding:16px 16px 14px;margin:0 0 14px;background:var(--paper);border-radius:var(--r-m);box-shadow:inset 4px 0 0 var(--line-2);font-size:14px}
+.eco.good{box-shadow:inset 4px 0 0 var(--profit)}
+.eco.warn{box-shadow:inset 4px 0 0 #E0A100}
+.eco.bad{box-shadow:inset 4px 0 0 var(--loss)}
+.eco b.t{display:block;font-size:16px;margin-bottom:8px}
+.eco ul{margin:6px 0 0;padding-left:18px}
+.eco li{margin:2px 0}
+.mx{overflow-x:auto;margin:4px 0 8px;border:1px solid var(--line);border-radius:var(--r-m);background:var(--paper)}
+.mx table{margin:0;font-size:12px;border-collapse:separate;border-spacing:0}
+.mx th,.mx td{padding:5px 4px;text-align:center;border:0;white-space:nowrap}
 .mx th{color:var(--ink-3);font-weight:500;cursor:pointer}
 .mx th.sel{color:var(--ink);font-weight:700;box-shadow:inset 0 -2px 0 var(--ink)}
-.mx td.rl,.mx th.rl{text-align:left;padding-left:8px;position:sticky;left:0;background:var(--paper);color:var(--ink-2);cursor:default}
+.mx td.rl,.mx th.rl{text-align:left;padding-left:9px;position:sticky;left:0;background:var(--paper);color:var(--ink-2);cursor:default}
 .mx td.c{color:#fff;font-weight:600;min-width:26px}
 .mx tr.cells td{color:var(--ink-2);border-top:1px solid var(--line)}
-h2{font-size:15px;margin:18px 0 2px}
-.eco{border:1px solid var(--line);border-radius:10px;padding:12px 13px;margin:10px 0 14px;background:var(--paper);font-size:14px}
-.eco.bad{border-color:#e7b0b0;background:color-mix(in srgb,#cf3434 7%,var(--paper))}
-.eco.warn{border-color:#ecd08a;background:color-mix(in srgb,#e6a100 8%,var(--paper))}
-.eco.good{border-color:#a9d9bf;background:color-mix(in srgb,#0f8a5f 7%,var(--paper))}
-.eco b.t{display:block;margin-bottom:4px}
-.eco .apply{margin-top:9px;font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--ink);background:var(--ink);color:var(--paper);border-radius:8px;cursor:pointer}
-.tools{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.tools button,.mini{font:inherit;font-size:13px;padding:8px 6px;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:8px;cursor:pointer}
-.tools button[aria-pressed="true"]{background:var(--focus);border-color:var(--focus);color:#fff;font-weight:600}
-.mode{display:none;margin-top:8px;padding:9px 10px;border-radius:9px;background:color-mix(in srgb,var(--focus) 10%,var(--paper));font-size:13px}
-.mode.on{display:block}
-.lines{margin:8px 0 0;padding:0;list-style:none;font-size:13px}
-.lines li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-top:1px solid var(--line)}
-.sugwrap{position:relative}
-.sug{position:absolute;z-index:1000;left:0;right:0;top:calc(100% + 4px);margin:0;padding:4px;list-style:none;background:var(--paper);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);max-height:300px;overflow:auto}
-.sug li{padding:8px 9px;border-radius:7px;cursor:pointer;font-size:14px;line-height:1.3}
-.sug li small{display:block;color:var(--ink-3);font-size:12px}
-.sug li[aria-selected="true"],.sug li:hover{background:var(--panel)}
-.cmp{font-size:12.5px}
-.cmp th{font-size:12px;color:var(--ink-2);font-weight:600;text-align:right;padding:4px 6px;vertical-align:bottom}
-.cmp td{padding:4px 5px;white-space:nowrap}
-.cmp th{padding:4px 5px}
-.cmp .selc{background:color-mix(in srgb,var(--focus) 12%,transparent)}
-.maptabs{display:flex;gap:4px;background:var(--paper);padding:4px;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.15)}
-.maptabs button{font:inherit;font-size:13px;padding:7px 10px;border:0;border-radius:7px;background:transparent;color:var(--ink);cursor:pointer}
-.maptabs button[aria-pressed="true"]{background:var(--ink);color:var(--paper);font-weight:600}
-.selrow td{background:color-mix(in srgb,var(--focus) 10%,transparent);font-weight:600}
-.pos{color:#0f8a5f}.neg{color:#cf3434}
-.loss{width:100%;font-size:12px}
-.lossbox{max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:9px;background:var(--paper)}
-.loss th{position:sticky;top:0;background:var(--paper);cursor:pointer;padding:6px 4px;white-space:nowrap}
-.loss th.on{color:var(--ink)}
-.loss td{padding:4px}
-.loss tr.nocoord td{cursor:default;opacity:.75}
-.loss td{cursor:pointer}
-.loss tr:hover td{background:var(--panel)}
-.layer{display:flex;gap:6px;margin:4px 0 10px}
-.layer button{flex:1;font:inherit;font-size:13px;padding:7px;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:8px;cursor:pointer}
-.layer button[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink);font-weight:600}
-.foot{margin-top:22px;font-size:12.5px;color:var(--ink-3)}
-.pin{width:18px;height:18px;border-radius:50%;background:var(--bag);border:3px solid #1c2230;box-shadow:0 0 0 2px #fff}
-.leaflet-tooltip{font-family:inherit}
-@media (max-width:820px){
-  .app{grid-template-columns:1fr;grid-template-rows:auto 70vh;height:auto}
-  aside{border-right:0;border-bottom:1px solid var(--line)}
-  #map{height:70vh}
+.cmp{font-size:13px}
+.cmp th{font-size:12.5px;color:var(--ink-2);font-weight:600;text-align:right;padding:8px 7px 6px;vertical-align:bottom}
+.cmp td{padding:5px 7px;white-space:nowrap}
+.cmp td:first-child{color:var(--ink-3);text-align:left}
+.cmp .selc{background:color-mix(in srgb,var(--route) 11%,transparent)}
+.selrow td{background:color-mix(in srgb,var(--route) 10%,transparent);font-weight:600}
+#recBtns{display:none}
+#recBtns button{border:1px solid var(--line-2);background:var(--paper);padding:7px 11px;border-radius:var(--r-s);font-size:13.5px;cursor:pointer}
+#recBtns button.apply{background:var(--ink);border-color:var(--ink);color:var(--paper);font-weight:600}
+
+/* табло вариантов на карте */
+.maptabs{display:flex;background:var(--paper);border-radius:var(--r-l);box-shadow:0 1px 2px rgba(20,30,45,.14),0 10px 30px rgba(20,30,45,.16);overflow:hidden;margin:14px 14px 0 0!important}
+.maptabs button{display:grid;gap:1px;text-align:left;padding:11px 18px 14px;border:0;border-right:1px solid var(--line);background:transparent;min-width:148px;cursor:pointer;position:relative;color:var(--ink)}
+.maptabs button:last-child{border-right:0}
+.maptabs .vn{font-size:12.5px;color:var(--ink-2);font-weight:500}
+.maptabs .vv{font-family:"Unbounded",sans-serif;font-weight:600;font-size:18px;line-height:1.25;letter-spacing:-.01em}
+.maptabs .vo{font-size:12px;color:var(--ink-3)}
+.maptabs .vv.pos{color:var(--profit)} .maptabs .vv.neg{color:var(--loss)}
+.maptabs .rec{color:#C99400}
+.maptabs button[aria-pressed="true"]{background:var(--ink)}
+.maptabs button[aria-pressed="true"] .vn,.maptabs button[aria-pressed="true"] .vo{color:#C9D2DE}
+.maptabs button[aria-pressed="true"] .vv{color:#fff}
+.maptabs button[aria-pressed="true"]::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;background:var(--bag)}
+.maptabs button:hover:not([aria-pressed="true"]){background:var(--panel)}
+@media (prefers-color-scheme:dark){.maptabs button[aria-pressed="true"]{background:#0E141C}}
+
+/* таблица ресторанов */
+.loss{width:100%;font-size:12.5px}
+.lossbox{max-height:440px;overflow:auto;border:1px solid var(--line);border-radius:var(--r-m);background:var(--paper)}
+.loss th{position:sticky;top:0;background:var(--paper);cursor:pointer;padding:8px 5px 6px;white-space:nowrap;box-shadow:inset 0 -1px 0 var(--line)}
+.loss th.on{color:var(--ink);font-weight:650}
+.loss td{padding:5px;cursor:pointer}
+.loss tr.nocoord td{cursor:default;opacity:.7}
+.loss tbody tr:hover td{background:var(--panel)}
+#losses,#multi{margin-top:30px;padding-top:24px;border-top:1px solid var(--line-2)}
+
+.foot{margin-top:26px;font-size:12.5px;color:var(--ink-3)}
+.pin{width:20px;height:20px;border-radius:50%;background:var(--bag);border:4px solid #1F2A37;box-shadow:0 0 0 2px #fff}
+.leaflet-tooltip{font-family:inherit;font-size:13px;border-radius:var(--r-s);border-color:var(--line-2)}
+.leaflet-bar a{color:var(--ink)}
+
+@media (max-width:860px){
+  .app{grid-template-columns:1fr;grid-template-rows:auto 72vh;height:auto}
+  aside{border-right:0;border-bottom:1px solid var(--line);padding:20px 16px 26px}
+  #map{height:72vh}
+  .maptabs{margin:8px 8px 0 0!important}
+  .maptabs button{min-width:0;padding:8px 10px 11px}
+  .maptabs .vv{font-size:14px}
+  .maptabs .vo{display:none}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media (max-width:860px){.maptabs .vn{font-size:11px}.maptabs .vv{font-size:15px}.maptabs .vo{display:none}}
 </style>
 </head>
 <body>
 <div class="app">
 <aside>
-  <h1>Зона доставки ресторана</h1>
-  <p class="lead">Кольца по реальному времени доставки — от забора заказа курьером до вручения клиенту. Укажите точку и постройте зону.</p>
+  <div class="brandline">
+    <h1>Зоны доставки</h1>
+    <p class="lead">Поставьте ресторан на карту, впишите условия и выберите зону, которую выгрузить в Гермес.</p>
+  </div>
 
-  <fieldset>
-    <legend>Город</legend>
-    <div class="seg" id="cities" role="group" aria-label="Город"></div>
-  </fieldset>
+  <ol class="route">
+    <li class="stop">
+      <h2>Ресторан</h2>
+      <div class="field">
+        <div class="seg" id="cities" role="group" aria-label="Город"></div>
+      </div>
+      <div class="field">
+        <label class="t" for="coords">Где находится</label>
+        <div class="sugwrap"><input type="text" id="coords" placeholder="Адрес, ссылка из 2ГИС или координаты" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="sug" aria-expanded="false"><ul id="sug" class="sug" role="listbox" hidden></ul></div>
+        <div class="hint" id="picked"></div>
+        <input type="text" id="rest" list="restList" placeholder="Или выберите из ресторанов, которые уже работают" autocomplete="off" style="margin-top:8px">
+        <datalist id="restList"></datalist>
+        <div class="hint">Точку можно поставить и кликом по карте.</div>
+      </div>
+      <div class="field">
+        <label class="t" for="brand">Бренд</label>
+        <input type="text" id="brand" placeholder="Например, Basilic" autocomplete="off">
+        <div class="hint">Зона не зайдёт на территорию других филиалов этого бренда.</div>
+        <details class="more">
+          <summary>Добавить филиалы, которых нет в списке</summary>
+          <div>
+            <textarea id="extra" rows="3" placeholder="По одному на строку: адрес, ссылка или координаты"></textarea>
+            <div class="hint">Территория поделится с ними так же, как с известными филиалами.</div>
+            <ul class="lines" id="extraList"></ul>
+          </div>
+        </details>
+      </div>
+    </li>
 
-  <fieldset>
-    <label class="t" for="coords">Где ресторан</label>
-    <div class="sugwrap"><input type="text" id="coords" placeholder="Адрес, название, ссылка 2ГИС/Google/Яндекс или координаты" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="sug" aria-expanded="false"><ul id="sug" class="sug" role="listbox" hidden></ul></div>
-    <div class="hint" id="picked"></div>
-    <input type="text" id="rest" list="restList" placeholder="или найдите ресторан из списка" autocomplete="off" style="margin-top:8px">
-    <datalist id="restList"></datalist>
-    <div class="hint">Можно вставить ссылку на место из 2ГИС, Google Maps или Яндекс Карт, начать писать адрес или просто кликнуть по карте.</div>
-  </fieldset>
+    <li class="stop">
+      <h2>Условия</h2>
+      <div class="field">
+        <div class="row2">
+          <div><label class="t" for="check">Средний чек, ₸</label><input type="number" id="check" min="0" step="100" placeholder="авто"></div>
+          <div><label class="t" for="comm">Комиссия, %</label><input type="number" id="comm" min="0" max="60" step="0.5" placeholder="авто"></div>
+        </div>
+        <label class="t" for="vol" style="margin-top:10px">Заказов в месяц</label><input type="number" id="vol" min="0" step="10" placeholder="авто">
+        <div class="hint" id="dealHint">Для нового ресторана впишите чек и комиссию из договора. Пустые поля возьмутся из данных ресторана или типичные по городу.</div>
+      </div>
+      <div class="field row2">
+        <div><label class="t" for="maxKm">Радиус, км</label><input type="number" id="maxKm" value="4" min="1" max="6" step="0.5"></div>
+        <div><label class="t" for="limit">Доставка не дольше, мин</label><input type="number" id="limit" value="30" min="10" max="90" step="1"></div>
+      </div>
+      <fieldset class="field">
+        <legend class="legend">Часы</legend>
+        <button class="allday" id="allday" aria-pressed="true">Весь день</button>
+        <div class="hours" id="hours" role="group" aria-label="Часы"></div>
+        <div class="hint">Можно выбрать несколько часов, например вечерний пик.</div>
+      </fieldset>
+    </li>
 
-  <fieldset>
-    <label class="t" for="brand">Бренд</label>
-    <input type="text" id="brand" placeholder="Например Basilic" autocomplete="off">
-    <div class="hint">Зона не зайдёт на территорию других филиалов этого бренда.</div>
-    <label class="t" for="extra" style="margin-top:12px">Новые филиалы</label>
-    <textarea id="extra" rows="3" placeholder="По одному на строку: адрес, ссылка на карту или координаты&#10;Достык 18, Астана"></textarea>
-    <div class="hint">Зона поделится с ними так же, как с филиалами из списка. Адреса и ссылки превратятся в координаты при построении.</div>
-    <ul class="lines" id="extraList"></ul>
-  </fieldset>
-
-  <fieldset class="row2">
-    <div><label class="t" for="maxKm">Радиус, км</label><input type="number" id="maxKm" value="4" min="1" max="6" step="0.5"></div>
-    <div><label class="t" for="limit">Порог, мин</label><input type="number" id="limit" value="30" min="10" max="90" step="1"></div>
-  </fieldset>
-
-  <fieldset>
-    <legend>Время суток</legend>
-    <button class="allday" id="allday" aria-pressed="true">Весь день</button>
-    <div class="hours" id="hours" role="group" aria-label="Час"></div>
-    <div class="hint">Можно выбрать несколько часов: время и зона посчитаются в среднем по ним (с учётом того, сколько заказов в каждом часе).</div>
-  </fieldset>
-
-  <fieldset>
-    <legend>Условия ресторана</legend>
-    <div class="row2">
-      <div><label class="t" for="check" style="font-weight:500;font-size:13px">Средний чек, ₸</label><input type="number" id="check" min="0" step="100" placeholder="авто"></div>
-      <div><label class="t" for="comm" style="font-weight:500;font-size:13px">Комиссия, %</label><input type="number" id="comm" min="0" max="60" step="0.5" placeholder="авто"></div>
-    </div>
-    <label class="t" for="vol" style="font-weight:500;font-size:13px;margin-top:8px">Ожидаемых заказов в месяц</label><input type="number" id="vol" min="0" step="10" placeholder="авто">
-    <div class="hint" id="dealHint">Для нового ресторана впишите чек и комиссию из договора — зона и убыток посчитаются по ним. Пустые поля — типичные значения по городу или данные ресторана, если он выбран из списка.</div>
-  </fieldset>
-
-  <fieldset>
-    <legend>Ручная правка</legend>
-    <div class="tools">
-      <button id="mEdit" aria-pressed="false">Править ячейки</button>
-      <button id="mLine" aria-pressed="false">Нарисовать стоп-линию</button>
-    </div>
-    <div class="mode" id="editHelp">Кликайте по ячейкам на карте: ячейка в зоне — уберётся, вне зоны — добавится. Ещё раз нажмите «Править ячейки», чтобы закончить.</div>
-    <div class="mode" id="lineHelp">Кликайте по карте, ставя точки линии (например, вдоль улицы или реки). Зона не будет заходить за линию со стороны ресторана.
-      <div class="row2" style="margin-top:8px;align-items:end"><div><label class="t" for="allowKm" style="font-weight:500;font-size:13px">Можно за линию, км</label><input type="number" id="allowKm" value="0" min="0" max="6" step="0.5"></div>
-      <div style="display:flex;gap:6px"><button class="mini" id="lineSave">Сохранить</button><button class="mini" id="lineCancel">Отмена</button></div></div>
-      <div class="hint">«Можно за линию» — как у аль-Фараби: ближе этого расстояния от ресторана за линию возить можно.</div>
-    </div>
-    <ul class="lines" id="lineList"></ul>
-    <button class="mini" id="resetEdits" style="margin-top:8px;width:100%" hidden>Сбросить ручные правки ячеек</button>
-  </fieldset>
-
-  <button class="go" id="go">Построить зону</button>
-  <div class="err" id="err" role="alert"></div>
+    <li class="stop">
+      <h2>Построить</h2>
+      <button class="go" id="go">Построить зону</button>
+      <div class="err" id="err" role="alert"></div>
+    </li>
+  </ol>
 
   <section id="result" hidden aria-live="polite">
     <p class="sum" id="sum"></p>
-    <div class="layer" role="group" aria-label="Слой карты"><button id="lyTime" aria-pressed="true">Слой: время</button><button id="lyEco" aria-pressed="false">Слой: экономика</button></div>
-    <section class="eco" id="pnlBox">
-      <b class="t">Сравнение вариантов зоны</b>
-      <div id="recText"></div>
-      <div id="recBtns" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:9px"></div>
-      <details style="margin-top:10px"><summary class="hint" style="cursor:pointer">Как считается</summary>
-        <div class="hint" id="pnlNote" style="margin:6px 0"></div>
 
-      </details>
-    </section>
-    <div id="eco" hidden></div>
-    <table>
-      <thead><tr><th>Кольцо</th><th class="n" title="От забора заказа курьером до вручения клиенту">Время, мин</th><th class="n">Маржа, ₸</th><th class="n">В зоне</th></tr></thead>
-      <tbody id="rings"></tbody>
-    </table>
-    <div class="keys" id="keys"></div>
-    <h2>Время от забора до доставки по часам, мин</h2>
-    <p class="hint" style="margin:0">Нажмите на час, чтобы увидеть зону в это время.</p>
-    <div class="mx" id="mx"></div>
-    <h2>Выгрузка в Гермес</h2>
-    <p class="hint" style="margin:2px 0 8px">Загрузите текущую зону ресторана, скачанную из Гермеса: тариф и время подставятся из неё без изменений, а текущая зона появится на карте для сравнения.</p>
-    <label class="mini" for="hermesFile" style="display:block;text-align:center;margin-bottom:6px;cursor:pointer">Загрузить текущую зону из Гермеса (CSV)</label>
-    <input type="file" id="hermesFile" accept=".csv,text/csv" hidden>
-    <div id="hermesInfo" class="hint" style="margin:0 0 8px"></div>
-    <div class="row2" style="margin:6px 0 8px">
-      <div><label class="t" for="tarId" style="font-weight:500;font-size:13px">Delivery Tariff ID</label><input type="number" id="tarId" value="6" min="0"></div>
-      <div><label class="t" for="timeId" style="font-weight:500;font-size:13px">Delivery Time ID</label><input type="number" id="timeId" value="2" min="0"></div>
+    <div class="block">
+      <section class="eco" id="pnlBox">
+        <b class="t">Какую зону выбрать</b>
+        <div id="recText"></div>
+        <div id="recBtns"></div>
+        <details class="more"><summary>Как считается</summary><div class="hint" id="pnlNote"></div></details>
+      </section>
+      <div id="eco" hidden></div>
     </div>
-    <button class="go" id="hermes" style="font-size:15px;padding:11px;margin-bottom:8px">Скачать CSV для Гермеса</button>
-    <p class="hint" style="margin:0 0 12px">Формат как у выгрузки из Гермеса: ячейки H3 разрешения 10, расстояние до ресторана в метрах.</p>
-    <div class="exp">
-      <button id="csv">Скачать CSV</button>
-      <button id="geo">Скачать GeoJSON</button>
-      <button id="copy" class="wide">Скопировать ID ячеек зоны</button>
-      <button id="mxcsv" class="wide">Скачать таблицу по часам</button>
-      <button id="allBr" class="wide" style="border-color:var(--ink);font-weight:600">Зоны всех филиалов сразу</button>
+
+    <div class="block">
+      <h2>Кольца зоны</h2>
+      <div class="layer" role="group" aria-label="Что показать на карте"><button id="lyTime" aria-pressed="true">Время доставки</button><button id="lyEco" aria-pressed="false">Маржа на заказ</button></div>
+      <table>
+        <thead><tr><th>Кольцо</th><th class="n" title="От забора заказа курьером до вручения клиенту">Время, мин</th><th class="n">Маржа, ₸</th><th class="n">В зоне</th></tr></thead>
+        <tbody id="rings"></tbody>
+      </table>
+      <div class="keys" id="keys"></div>
+      <details class="more">
+        <summary>Время доставки по часам</summary>
+        <div><p class="hint" style="margin:0 0 4px">Нажмите на час, чтобы увидеть зону в это время.</p><div class="mx" id="mx"></div></div>
+      </details>
+    </div>
+
+    <div class="block">
+      <h2>Поправить вручную</h2>
+      <div class="tools">
+        <button id="mEdit" aria-pressed="false">Править ячейки</button>
+        <button id="mLine" aria-pressed="false">Стоп-линия</button>
+      </div>
+      <div class="mode" id="editHelp">Кликайте по ячейкам на карте: ячейка в зоне уберётся, вне зоны добавится. Нажмите «Править ячейки» ещё раз, чтобы закончить.</div>
+      <div class="mode" id="lineHelp">Ставьте точки линии кликами по карте, например вдоль улицы или реки. Зона не будет заходить за линию.
+        <div class="row2" style="margin-top:8px;align-items:end"><div><label class="t" for="allowKm">Можно за линию, км</label><input type="number" id="allowKm" value="0" min="0" max="6" step="0.5"></div>
+        <div style="display:flex;gap:6px"><button class="mini" id="lineSave">Сохранить</button><button class="mini" id="lineCancel">Отмена</button></div></div>
+        <div class="hint">Ближе этого расстояния от ресторана за линию возить можно.</div>
+      </div>
+      <ul class="lines" id="lineList"></ul>
+      <button class="mini" id="resetEdits" style="margin-top:8px;width:100%" hidden>Сбросить ручные правки</button>
+    </div>
+
+    <div class="block">
+      <h2>Выгрузить в Гермес</h2>
+      <label class="mini" for="hermesFile" style="display:block;margin-bottom:6px">Загрузить текущую зону из Гермеса</label>
+      <input type="file" id="hermesFile" accept=".csv,text/csv" hidden>
+      <div id="hermesInfo" class="hint" style="margin:0 0 10px">Тариф и время возьмутся из неё, а текущая зона появится на карте для сравнения.</div>
+      <div class="row2" style="margin:0 0 10px">
+        <div><label class="t" for="tarId">Delivery Tariff ID</label><input type="number" id="tarId" value="6" min="0"></div>
+        <div><label class="t" for="timeId">Delivery Time ID</label><input type="number" id="timeId" value="2" min="0"></div>
+      </div>
+      <button class="go sec" id="hermes">Скачать CSV для Гермеса</button>
+      <details class="more">
+        <summary>Другие выгрузки</summary>
+        <div class="exp">
+          <button id="csv">CSV ячеек</button>
+          <button id="geo">GeoJSON</button>
+          <button id="copy" class="wide">Скопировать ID ячеек</button>
+          <button id="mxcsv" class="wide">Таблица по часам</button>
+        </div>
+      </details>
+      <button class="mini" id="allBr" style="width:100%;margin-top:12px">Зоны всех филиалов бренда на одной карте</button>
     </div>
   </section>
 
   <section id="multi" hidden>
     <h2>Зоны всех филиалов</h2>
-    <p class="hint" style="margin:0 0 6px">Каждый филиал — своим цветом, территория поделена между ними.</p>
+    <p class="hint" style="margin:0 0 8px">У каждого филиала свой цвет, территория поделена между ними.</p>
     <table class="loss"><thead><tr><th>Филиал</th><th class="n">Ячеек</th><th class="n">км²</th></tr></thead><tbody id="multiBody"></tbody></table>
-    <button class="go" id="mHermes" style="font-size:15px;padding:11px;margin:4px 0 8px">Скачать CSV для Гермеса по каждому филиалу</button>
-    <div class="exp"><button id="mCsv">Скачать CSV</button><button id="mGeo">Скачать GeoJSON</button><button id="mBack" class="wide">Назад к одной зоне</button></div>
+    <button class="go sec" id="mHermes" style="margin:12px 0 8px">Скачать CSV для Гермеса по каждому филиалу</button>
+    <div class="exp"><button id="mCsv">CSV</button><button id="mGeo">GeoJSON</button><button id="mBack" class="wide">Вернуться к одной зоне</button></div>
   </section>
 
   <section id="losses" hidden>
-    <h2>Экономика всех ресторанов · фуд</h2>
-    <p class="hint" style="margin:0 0 6px" id="lossHint"></p>
-    <input type="text" id="lossQ" placeholder="Поиск ресторана" autocomplete="off" style="margin-bottom:6px">
-    <div class="layer" role="group" aria-label="Фильтр" id="lossF">
-      <button data-f="all" aria-pressed="false">Все</button>
+    <h2>Все рестораны города на фуде</h2>
+    <p class="hint" style="margin:0 0 10px" id="lossHint"></p>
+    <input type="text" id="lossQ" placeholder="Найти ресторан" autocomplete="off" style="margin-bottom:8px">
+    <div class="layer" role="group" aria-label="Какие рестораны показать" id="lossF">
       <button data-f="neg" aria-pressed="true">В минусе</button>
-      <button data-f="some" aria-pressed="false">Есть минус. заказы</button>
+      <button data-f="some" aria-pressed="false">Есть минусовые заказы</button>
+      <button data-f="all" aria-pressed="false">Все</button>
     </div>
     <div class="lossbox"><table class="loss"><thead><tr>
       <th data-s="name">Ресторан</th><th class="n" data-s="n" title="Заказов в месяц">Зак.</th><th class="n" data-s="nf" title="Маржа на заказ, ₸">₸/зак</th><th class="n" data-s="tot" title="Итог в месяц, тыс ₸">Итог</th><th class="n" data-s="loss" title="Убыток по минусовым заказам в месяц, тыс ₸">Минус</th><th class="n" data-s="neg" title="Доля минусовых заказов">%−</th>
     </tr></thead><tbody id="lossBody"></tbody></table></div>
-    <p class="hint" id="lossSum" style="margin:6px 0"></p>
-    <button class="mini" id="lossCsv" style="width:100%">Скачать таблицу (CSV)</button>
+    <p class="hint" id="lossSum" style="margin:8px 0"></p>
+    <button class="mini" id="lossCsv" style="width:100%">Скачать таблицу</button>
   </section>
 
   <p class="foot" id="foot"></p>
 </aside>
+
 <div id="map" role="region" aria-label="Карта зоны доставки"></div>
 </div>
 
@@ -394,20 +487,35 @@ window.ZONE_DATA = {"updated":"2026-11-12","cities":{"almaty":{"name":"Алма�
     const dOwn = opts.restName ? Object.entries(deal).find(([n]) => nrm(n) === nrm(opts.restName)) : null;
     const med = a => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)] || 0; };
     const vs = Object.entries(deal).filter(([n]) => nrm(n).startsWith('qasyq') === wantQ).map(([, v]) => v);
-    let basket = dOwn ? dOwn[1][0] : med(vs.map(v => v[0])), comm = dOwn ? dOwn[1][1] : med(vs.map(v => v[1]));
-    let Dsrc = dOwn ? 'по заказам ресторана' : 'типичные для города';
-    const manualDeal = opts.check > 0 || opts.comm > 0;
-    if (opts.check > 0) basket = opts.check;
-    if (opts.comm > 0) comm = opts.comm;
-    if (manualDeal) Dsrc = (opts.check > 0 && opts.comm > 0) ? 'введены вручную' : 'частично введены вручную';
-    let R, Rsrc;
-    if (manualDeal) { R = basket * comm / 100 + u.oth + u.promo + u.rest - u.pay * basket; Rsrc = `чек ${Math.round(basket)} ₸ × комиссия ${comm}%`; }
-    else if (own && own[1].n >= 30) { R = Rof(own[1].b); Rsrc = 'свои заказы ресторана'; }
+    let R, Rsrc, basket = 0, comm = 0, Dsrc;
+    if (own && own[1].n >= 30) { R = Rof(own[1].b); Rsrc = 'свои заказы ресторана'; }
     else {
       let near = list.filter(x => x.q && km(p, x.q) <= 3); Rsrc = 'рестораны в радиусе 3 км';
       if (near.reduce((s, x) => s + x.e.n, 0) < 150) { near = list; Rsrc = 'рестораны города'; }
-      let n = 0, s = 0; for (const x of near) { const r = Rof(x.e.b); if (r != null) { n += x.e.n; s += x.e.n * r; } }
+      let n = 0, s = 0, nb = 0, sb = 0, sc = 0;
+      for (const x of near) {
+        const r = Rof(x.e.b); if (r != null) { n += x.e.n; s += x.e.n * r; }
+        const dv = deal[x.name]; if (dv && r != null) { nb += x.e.n; sb += x.e.n * dv[0]; sc += x.e.n * dv[1]; }
+      }
       R = n ? s / n : 0;
+      // чек и комиссия по умолчанию — средние у тех же ресторанов, по которым посчитан доход
+      if (nb) { basket = sb / nb; comm = Math.round(sc / nb * 10) / 10; Dsrc = 'средние у ' + (Rsrc === 'рестораны города' ? 'ресторанов города' : 'ресторанов в радиусе 3 км'); }
+    }
+    if (!basket) {
+      if (dOwn) { basket = dOwn[1][0]; comm = dOwn[1][1]; Dsrc = 'по заказам ресторана'; }
+      else { basket = med(vs.map(v => v[0])); comm = med(vs.map(v => v[1])); Dsrc = 'типичные для города'; }
+    }
+    const basket0 = basket, comm0 = comm;
+    const manualDeal = opts.check > 0 || opts.comm > 0;
+    if (opts.check > 0) basket = opts.check;
+    if (opts.comm > 0) comm = opts.comm;
+    // введённые чек и комиссия: поправка к фактическому доходу на разницу с подставленными по умолчанию,
+    // чтобы те же самые значения давали тот же результат, а рычаги («комиссия X → Y») сходились в ноль
+    if (manualDeal) {
+      Dsrc = (opts.check > 0 && opts.comm > 0) ? 'введены вручную' : 'частично введены вручную';
+      const inc = (b, c) => b * c / 100 - u.pay * b;
+      R += inc(basket, comm) - inc(basket0, comm0);
+      Rsrc = `${Rsrc}, с поправкой на чек ${Math.round(basket).toLocaleString('ru-RU')} ₸ и комиссию ${comm}%`;
     }
     // спрос: сколько заказов в месяц у ресторана и как он падает с расстоянием
     const days = eco.days || 30;
@@ -665,7 +773,7 @@ function setCity(k, move) {
   cityKey = k; renderCities();
   const c = D.cities[k];
   $('restList').innerHTML = c.rest.map(r => `<option value="${r[0].replace(/"/g, '&quot;')}">`).join('');
-  $('foot').textContent = `Данные: доставки ${c.name} за ${c.period}, ${c.orders.toLocaleString('ru-RU')} заказов. Обновлено ${D.updated.split('-').reverse().join('.')}. Версия дашборда: 2026-12-02.`;
+  $('foot').textContent = `Данные: доставки ${c.name} за ${c.period}, ${c.orders.toLocaleString('ru-RU')} заказов. Обновлено ${D.updated.split('-').reverse().join('.')}. Версия дашборда: 2026-12-03.`;
   renderLosses(); renderLines(); dealPlaceholders();
   if (move) { map.setView(c.center, c.zoom); clearZone(); }
 }
@@ -696,12 +804,14 @@ function dealPlaceholders() {
   const own = restName && Object.entries(d).find(([n]) => n.toLowerCase() === restName.toLowerCase());
   const v = Object.entries(d).filter(([n]) => !/^qasyq/i.test(n)).map(([, x]) => x);
   const med = a => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)] || 0; };
-  const b = own ? own[1][0] : med(v.map(x => x[0])), m = own ? own[1][1] : med(v.map(x => x[1]));
+  let b = own ? own[1][0] : med(v.map(x => x[0])), m = own ? own[1][1] : med(v.map(x => x[1]));
+  // после построения — ровно те значения, что подставлены в расчёт
+  if (last && last.pnl) { if (!(+$('check').value > 0)) b = last.pnl.basket; if (!(+$('comm').value > 0)) m = last.pnl.comm; }
   $('check').placeholder = b ? `авто: ${Math.round(b).toLocaleString('ru-RU')}` : 'авто';
   $('comm').placeholder = m ? `авто: ${String(m).replace('.', ',')}` : 'авто';
   $('vol').placeholder = last && last.pnl ? `авто: ${Math.round(last.pnl.V)}` : 'авто';
 }
-function clearZone() { if (layer) map.removeLayer(layer); layer = null; $('result').hidden = true; }
+function clearZone() { if (layer) map.removeLayer(layer); layer = null; $('result').hidden = true; document.body.classList.remove('has-zone'); }
 
 function parseCoords(s) {
   const m = s.replace(/[;]/g, ',').match(/(-?\d+(?:[.,]\d+)?)[\s,]+(-?\d+(?:[.,]\d+)?)/);
@@ -936,6 +1046,7 @@ function run(keepHours) {
 }
 
 function draw(z) {
+  document.body.classList.add('has-zone');
   if (layer) map.removeLayer(layer);
   layer = L.layerGroup().addTo(map);
   const c = D.cities[cityKey];
@@ -947,8 +1058,8 @@ function draw(z) {
     else { const s = STATUS[x.status]; style = { color: s.stroke, weight: 1, fillColor: s.fill, fillOpacity: s.op, dashArray: s.dash }; }
     const mv = x.margin != null ? x.margin : (eco ? eco.rings[x.r].margin : null);
     const em = mv == null ? '' : mv < 0
-      ? `<br><span style="color:#cf3434">убыток ${Math.abs(Math.round(mv)).toLocaleString('ru-RU')} ₸ на заказ</span>`
-      : `<br><span style="color:#0f8a5f">прибыль ${Math.round(mv).toLocaleString('ru-RU')} ₸ на заказ</span>`;
+      ? `<br><span style="color:var(--loss)">убыток ${Math.abs(Math.round(mv)).toLocaleString('ru-RU')} ₸ на заказ</span>`
+      : `<br><span style="color:var(--profit)">прибыль ${Math.round(mv).toLocaleString('ru-RU')} ₸ на заказ</span>`;
     const ordTxt = x.orders != null ? `<br>~${x.orders < 1 ? x.orders.toFixed(1).replace('.', ',') : Math.round(x.orders)} заказов в месяц` : '';
     if (x.added) { style.color = '#7a4fd1'; style.weight = 2; }
     L.polygon(bd, style).bindTooltip(`${ring.from}–${ring.to} км · ~${Math.round(x.est)} мин от забора до доставки` + em + ordTxt + (x.why ? `<br>${x.why}` : ''))
@@ -1206,7 +1317,11 @@ const KEEP = 0.7;
 function recommend(city, opts, base) {
   if (!base.pnl) return null;
   const opt = [];
-  for (let t = -800; t <= 800; t += 100) {
+  // пороги по реальному разбросу маржи ячеек: если вся зона в минусе, срезка всё равно уменьшает убыток
+  const ms = base.hexes.filter(x => x.status === 'ok' && x.margin != null).map(x => x.margin);
+  const lo = Math.floor(Math.min(-800, ...ms) / 50) * 50, hi = Math.ceil(Math.max(800, ...ms) / 50) * 50;
+  const step = Math.max(50, Math.ceil((Math.min(hi, Math.max(...ms) + 100) - lo) / 30 / 50) * 50);
+  for (let t = lo; t <= Math.min(hi, Math.max(...ms) + 100); t += step) {
     const z = Zones.build(city, Object.assign({ hours, profit: { target: t } }, opts));
     if (z.pnl.orders >= 0.5) opt.push({ t, p: z.pnl, cells: z.counts.ok || 0, z });
   }
@@ -1218,7 +1333,7 @@ function recommend(city, opts, base) {
 // Что нужно изменить, чтобы средняя маржа на заказ в зоне стала ≥ 0
 function levers(p) {
   const gap = -p.perOrder;                  // сколько не хватает на заказ
-  if (gap <= 0) return null;
+  if (gap < 5) return null;   // разница меньше 5 ₸ на заказ — это уже ноль
   const c = p.comm / 100;
   const comm = p.comm + 100 * gap / p.basket;
   const check = c - p.pay > 0.01 ? p.basket + gap / (c - p.pay) : null;
@@ -1238,7 +1353,7 @@ function renderPnl() {
   const box = $('pnlBox');
   if (!rec) { box.hidden = true; return; }
   box.hidden = false;
-  const fm = v => (v < 0 ? '−' : '+') + Math.abs(Math.round(v)).toLocaleString('ru-RU');
+  const fm = v => { const r = Math.round(v); return (r < 0 ? '−' : r > 0 ? '+' : '') + Math.abs(r).toLocaleString('ru-RU'); };
   const fk = v => Math.abs(v) >= 10000 ? (v < 0 ? '−' : '+') + Math.round(Math.abs(v) / 1000).toLocaleString('ru-RU') + ' тыс' : fm(v);
   const n = v => Math.round(v).toLocaleString('ru-RU');
   const pc = v => v.toFixed(1).replace('.', ',').replace(',0', '') + '%';
@@ -1269,17 +1384,19 @@ function renderPnl() {
   const bal = cols.find(c => c.key === 'bal'), mx = cols.find(c => c.key === 'max');
   if (bal.same) notes.push('Сбалансированная совпадает с зоной по времени: срезка ячеек без большой потери заказов результат не улучшит.');
   else notes.push(`Сбалансированная сохраняет ${Math.round(100 * bal.s.orders / T.orders)}% заказов и даёт ${fm(bal.s.profit - T.profit)} ₸ в месяц к зоне по времени.`);
+  const topM = Math.max(...lastTime.hexes.filter(x => x.status === 'ok' && x.margin != null).map(x => x.margin));
+  if (topM < 0) notes.push(`Даже рядом с рестораном заказ в минусе (лучшая ячейка ${fm(topM)} ₸), поэтому никакая форма зоны не выведет в плюс: срезка только уменьшает убыток вместе с заказами. Выйти в плюс можно только условиями ниже.`);
   if (mx.bad) notes.push('Максимум заработка здесь не имеет смысла: остаётся слишком маленькая зона' + (rec.best ? ` (${Math.round(100 * rec.best.p.orders / b.orders)}% заказов)` : '') + '.');
   else if (mx.s && mx.s.orders >= 0.97 * T.orders) notes.push('Максимум заработка совпадает с зоной по времени.');
   else notes.push(`Максимум заработка оставляет только ${Math.round(100 * mx.s.orders / T.orders)}% заказов — выбирайте осознанно.`);
-  html += `<div class="hint">★ — рекомендуем. ${notes.join(' ')}</div>`;
+  html += `<div class="hint">★ — рекомендуем. Вариант переключается на табло над картой или кликом по столбцу. ${notes.join(' ')}</div>`;
   // Условия для выбранного варианта
   const curP = variant === 'time' ? lastTime.pnl : (lastProfit ? lastProfit.pnl : lastTime.pnl);
   const vname = { time: 'зоны по времени', bal: 'сбалансированной зоны', max: 'зоны «максимум заработка»' }[variant];
   html += `<div style="margin-top:10px"><b>Условия, чтобы выйти в плюс</b> <span class="hint">(для ${vname})</span><br>`;
   const lv = levers(curP);
   let cls = 'good';
-  if (!lv) html += `Зона уже в плюсе: ${fm(curP.perOrder)} ₸ на заказ. Менять условия не нужно.`;
+  if (!lv) html += curP.perOrder >= 0.5 ? `Зона уже в плюсе: ${fm(curP.perOrder)} ₸ на заказ. Менять условия не нужно.` : `Зона примерно в ноль: ${fm(curP.perOrder)} ₸ на заказ.`;
   else {
     cls = curP.profit < 0 ? 'bad' : 'warn';
     const real = (cond, s) => cond ? s : `<span class="neg">${s} — нереалистично</span>`;
@@ -1288,7 +1405,7 @@ function renderPnl() {
       (lv.check ? `<li>${real(lv.check <= curP.basket * 1.5, `средний чек ${n(curP.basket)} → <b>${n(lv.check)} ₸</b> (при той же комиссии)`)}</li>` : '') +
       `<li>плата клиента за доставку ~${n(curP.df)} → <b>${n(lv.fee)} ₸</b> в среднем</li></ul>`;
   }
-  html += `<div class="hint" style="margin-top:6px">Чек ${n(b.basket)} ₸, комиссия ${pc(b.comm)} — ${b.Dsrc}; заказы — ${b.Vsrc}. Свои значения можно вписать в «Условия ресторана».</div></div>`;
+  html += `<div class="hint" style="margin-top:6px">Чек ${n(b.basket)} ₸, комиссия ${pc(b.comm)} — ${b.Dsrc}; заказы — ${b.Vsrc}. Свои значения можно вписать в шаге «Условия».${/^свои заказы/.test(b.Rsrc) ? '' : ' Своих заказов у этой точки нет, поэтому доход взят у соседей: на проверке по существующим ресторанам такая оценка ошибается в среднем на 200–400 ₸ на заказ в любую сторону.'}</div></div>`;
   box.className = 'eco ' + cls;
   $('recText').innerHTML = html;
   $('recBtns').innerHTML = cols.filter(c => !c.noBtn).map(c => `<button class="${c.key === variant ? 'apply' : 'mini'}" data-v="${c.key}" ${c.key === 'max' && (!rec.best) ? 'disabled' : ''}>${c.name}</button>`).join('');
@@ -1306,7 +1423,13 @@ function renderMapTabs(cols) {
     tabCtl.addTo(map);
   }
   const d = tabCtl.getContainer();
-  d.innerHTML = cols.filter(c => !c.noBtn).map(c => `<button data-v="${c.key}" aria-pressed="${c.key === variant}">${c.name}</button>`).join('');
+  const money = v => { const a = Math.abs(v), s = Math.round(v) === 0 ? '' : v < 0 ? '−' : '+'; return a >= 1e6 ? s + (a / 1e6).toFixed(1).replace('.', ',') + ' млн' : a >= 1e4 ? s + Math.round(a / 1000).toLocaleString('ru-RU') + ' тыс' : s + Math.round(a).toLocaleString('ru-RU'); };
+  d.innerHTML = cols.filter(c => !c.noBtn).map(c => {
+    const s = c.s, bad = c.bad && c.key === 'max';
+    const vv = !s ? '—' : money(s.profit) + ' ₸';
+    const cls = !s ? '' : (s.profit < 0 ? 'neg' : 'pos');
+    return `<button data-v="${c.key}" aria-pressed="${c.key === variant}"><span class="vn">${c.name}${c.recom ? ' <span class="rec">★</span>' : ''}</span><span class="vv ${cls}">${vv}</span><span class="vo">${s ? Math.round(s.orders).toLocaleString('ru-RU') + ' заказов в месяц' + (bad ? ', зона слишком маленькая' : '') : ''}</span></button>`;
+  }).join('');
   d.querySelectorAll('button').forEach(bt => bt.onclick = e => { L.DomEvent.stop(e); variant = bt.dataset.v; setTimeout(() => run(true), 0); });
 }
 
