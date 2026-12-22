@@ -230,6 +230,38 @@ body:not(.has-zone) .dipbanner{display:none}
 .mapclear:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 body.has-zone .mapclear{display:inline-flex}
 body:not(.has-zone) .maptabs{display:none}
+/* Лассо */
+.lassobar{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.lassobar .lkeep{grid-column:1/-1}
+.lassobar .lkeep span{background:var(--route)}
+.lassobar .lkeep[aria-pressed="true"]{background:var(--route);border-color:var(--route);color:#fff}
+.maptools .lkeep span{color:var(--route)}
+.maptools .lkeep[aria-pressed="true"]{background:var(--route);border-color:var(--route);color:#fff}
+.maptools .row{flex-wrap:wrap}
+.lassobar button{display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 8px;border-radius:var(--r-m);border:1px solid var(--line-2);background:var(--paper);color:var(--ink);font:600 14px/1.2 inherit;font-family:inherit;cursor:pointer}
+.lassobar button span{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;font-size:17px;line-height:1;color:#fff;padding-bottom:1px}
+.lassobar .ladd span{background:var(--profit)}
+.lassobar .ldel span{background:var(--loss)}
+.lassobar button:hover{border-color:var(--ink-3)}
+.lassobar .ladd[aria-pressed="true"]{background:var(--profit);border-color:var(--profit);color:#fff}
+.lassobar .ldel[aria-pressed="true"]{background:var(--loss);border-color:var(--loss);color:#fff}
+.lassobar button[aria-pressed="true"] span{background:#fff;color:var(--ink)}
+.lassobar button:focus-visible,.maptools button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.maptools{display:none;flex-direction:column;gap:6px;background:var(--paper);border-radius:var(--r-m);padding:6px;box-shadow:0 1px 2px rgba(20,30,45,.14),0 6px 18px rgba(20,30,45,.14);font-family:inherit}
+body.has-zone .maptools{display:flex}
+.maptools .row{display:flex;gap:6px}
+.maptools button{display:flex;align-items:center;gap:6px;border:1px solid var(--line-2);background:var(--paper);color:var(--ink);border-radius:var(--r-s);padding:8px 10px;font:600 13px/1 inherit;font-family:inherit;cursor:pointer}
+.maptools button span{font-size:16px;line-height:.8;font-weight:700}
+.maptools .ladd span{color:var(--profit)} .maptools .ldel span{color:var(--loss)}
+.maptools .ladd[aria-pressed="true"]{background:var(--profit);border-color:var(--profit);color:#fff}
+.maptools .ldel[aria-pressed="true"]{background:var(--loss);border-color:var(--loss);color:#fff}
+.maptools button[aria-pressed="true"] span{color:#fff}
+.maptools button:disabled{opacity:.45;cursor:default}
+.maptools .msg{font-size:12.5px;color:var(--ink-2);max-width:270px;line-height:1.35}
+.maptools .msg:empty{display:none}
+.leaflet-container.lassoing{cursor:crosshair}
+.leaflet-container.lassoing .leaflet-interactive{cursor:crosshair}
+@media (max-width:860px){body.has-zone .leaflet-top.leaflet-left{margin-top:58px}}
 </style>
 </head>
 <body>
@@ -355,11 +387,18 @@ body:not(.has-zone) .maptabs{display:none}
 
     <div class="block">
       <h2>Поправить вручную</h2>
-      <div class="tools">
-        <button id="mEdit" aria-pressed="false">Править ячейки</button>
-        <button id="mLine" aria-pressed="false">Стоп-линия</button>
+      <div class="lassobar">
+        <button id="mAdd" class="ladd" aria-pressed="false"><span aria-hidden="true">+</span>Добавить областью</button>
+        <button id="mDel" class="ldel" aria-pressed="false"><span aria-hidden="true">−</span>Убрать областью</button>
+        <button id="mKeep" class="lkeep" aria-pressed="false"><span aria-hidden="true">○</span>Оставить только обведённое</button>
       </div>
-      <div class="mode" id="editHelp">Кликайте по ячейкам на карте: ячейка в зоне уберётся, вне зоны добавится. Нажмите «Править ячейки» ещё раз, чтобы закончить.</div>
+      <div class="mode" id="lassoHelp">Зажмите кнопку мыши на карте и обведите участок, как лассо (на телефоне — пальцем). Ячейки внутри обводки <b id="lassoVerb">добавятся в зону</b>, остальная зона не меняется. Обводить можно сколько угодно раз. Закончить — Esc или эта же кнопка ещё раз.</div>
+      <div class="tools" style="margin-top:8px">
+        <button id="mEdit" aria-pressed="false">По одной ячейке</button>
+        <button id="mLine" aria-pressed="false">Стоп-линия</button>
+        <button id="mUndo" disabled title="Ctrl+Z">↶ Отменить</button>
+      </div>
+      <div class="mode" id="editHelp">Кликайте по ячейкам на карте: ячейка в зоне уберётся, вне зоны добавится. Нажмите «По одной ячейке» ещё раз, чтобы закончить.</div>
       <div class="mode" id="lineHelp">Ставьте точки линии кликами по карте, например вдоль улицы или реки. Зона не будет заходить за линию.
         <div class="row2" style="margin-top:8px;align-items:end"><div><label class="t" for="allowKm">Можно за линию, км</label><input type="number" id="allowKm" value="0" min="0" max="6" step="0.5"></div>
         <div style="display:flex;gap:6px"><button class="mini" id="lineSave">Сохранить</button><button class="mini" id="lineCancel">Отмена</button></div></div>
@@ -633,10 +672,14 @@ window.ZONE_DATA = {"updated":"2026-11-12","cities":{"almaty":{"name":"Алма�
     const origin = H3.latLngToCell(p[0], p[1], RES);
     const k = Math.ceil(maxKm / 0.33) + 1;
     const hexes = [];
-    for (const h of H3.gridDisk(origin, k)) {
+    const man0 = opts.manual || {};
+    // ячейки, добавленные вручную за пределами радиуса, тоже считаем (не дальше 12 км)
+    const cand = new Set(H3.gridDisk(origin, k));
+    if (man0.add) for (const h of man0.add) cand.add(h);
+    for (const h of cand) {
       const c = H3.cellToLatLng(h);
       const d = km(p, c);
-      if (d > maxKm) continue;
+      if (d > maxKm && !(man0.add && man0.add.has(h) && d <= 12)) continue;
       const r = Math.min(Math.floor(d / RING_KM), prof.rings.length - 1);
       const ring = prof.rings[r];
       const loc = local(city, c);
@@ -700,6 +743,16 @@ window.ZONE_DATA = {"updated":"2026-11-12","cities":{"almaty":{"name":"Алма�
     for (const x of hexes) {
       if (man.remove && man.remove.has(x.h) && x.status === 'ok') { x.status = 'manual'; x.why = 'убрано вручную'; }
       else if (man.add && man.add.has(x.h) && x.status !== 'ok') { x.was = x.status; x.status = 'ok'; x.added = true; x.why = 'добавлено вручную'; }
+    }
+    // после ручных правок снова убираем оторванные куски: остаётся то, что связано с рестораном
+    // или с ячейками, которые менеджер добавил сам (их отдельный остров — его решение)
+    {
+      const okS = new Set(hexes.filter(x => x.status === 'ok').map(x => x.h));
+      const seeds = [origin].concat(hexes.filter(x => x.status === 'ok' && x.added).map(x => x.h));
+      const keep = new Set(), st = [];
+      for (const s of seeds) if (okS.has(s) && !keep.has(s)) { keep.add(s); st.push(s); }
+      while (st.length) { const h = st.pop(); for (const n of H3.gridDisk(h, 1)) if (okS.has(n) && !keep.has(n)) { keep.add(n); st.push(n); } }
+      for (const x of hexes) if (x.status === 'ok' && !keep.has(x.h)) { x.status = 'island'; x.why = 'оторвано от зоны после ручной правки'; }
     }
     const inZone = hexes.filter(x => x.status === 'ok');
     const outline = inZone.length ? H3.cellsToMultiPolygon(inZone.map(x => x.h), true) : [];
@@ -850,7 +903,7 @@ function setCity(k, move) {
   cityKey = k; renderCities();
   const c = D.cities[k];
   $('restList').innerHTML = c.rest.map(r => `<option value="${r[0].replace(/"/g, '&quot;')}">`).join('');
-  $('foot').textContent = `Данные: доставки ${c.name} за ${c.period}, ${c.orders.toLocaleString('ru-RU')} заказов. Обновлено ${D.updated.split('-').reverse().join('.')}. Версия дашборда: 2026-12-17.3.`;
+  $('foot').textContent = `Данные: доставки ${c.name} за ${c.period}, ${c.orders.toLocaleString('ru-RU')} заказов. Обновлено ${D.updated.split('-').reverse().join('.')}. Версия дашборда: 2026-12-21.3.`;
   renderLosses(); renderLines(); dealPlaceholders(); renderHours();
   if (move) { map.setView(c.center, c.zoom); clearZone(); }
 }
@@ -916,7 +969,7 @@ function resetAll() {
   multi = null; $('multi').hidden = true;
   last = lastTime = lastProfit = rec = null; lastOpts = null; dipLast = null; dipShowOn = false; dipAuto = false; if (dipBannerCtl) dipBannerCtl.getContainer().classList.remove('on');
   eco = null; hourRows = null; hermesCur = null; variant = 'bal';
-  manual = { add: new Set(), remove: new Set() };
+  manual = { add: new Set(), remove: new Set() }; undoStack = []; undoUI(); lassoMsg('');
   restName = '';
   for (const id of ['coords', 'rest', 'brand', 'extra', 'check', 'comm', 'vol']) { const el = $(id); if (el) el.value = ''; }
   $('picked').textContent = ''; $('err').textContent = '';
@@ -1086,6 +1139,7 @@ function setMode(m) {
   $('editHelp').classList.toggle('on', mode === 'edit'); $('lineHelp').classList.toggle('on', mode === 'line');
   if (mode !== 'line') clearDraft();
   map.getContainer().style.cursor = mode ? 'crosshair' : '';
+  lassoModeUI();
 }
 function clearDraft() { draft = []; if (draftLayer) map.removeLayer(draftLayer); draftLayer = null; }
 function drawDraft() {
@@ -1109,12 +1163,173 @@ function editKey() { const p = parseCoords($('coords').value); return p ? 'zones
 function loadEdits() { if (window._sharedEdits) { const s = window._sharedEdits; window._sharedEdits = null; manual = { add: new Set(s.add), remove: new Set(s.remove) }; saveEdits(); return; } const v = store.get(editKey()); manual = { add: new Set(v ? v.add : []), remove: new Set(v ? v.remove : []) }; }
 function saveEdits() { const k = editKey(); if (k) store.set(k, { add: [...manual.add], remove: [...manual.remove] }); }
 function toggleHex(x) {
+  pushUndo();
   if (x.status === 'ok') { if (manual.add.has(x.h)) manual.add.delete(x.h); else manual.remove.add(x.h); }
   else { if (manual.remove.has(x.h)) manual.remove.delete(x.h); else manual.add.add(x.h); }
   saveEdits(); run(true);
 }
-$('resetEdits').onclick = () => { manual = { add: new Set(), remove: new Set() }; saveEdits(); run(true); };
+
+// ---------- Лассо: обвести участок и добавить его в зону или убрать из неё ----------
+const kmD = (a, b) => h3.greatCircleDistance(a, b, 'km');
+let undoStack = [];
+function pushUndo() { undoStack.push({ add: [...manual.add], remove: [...manual.remove] }); if (undoStack.length > 50) undoStack.shift(); undoUI(); }
+function undoUI() { const d = !undoStack.length; $('mUndo').disabled = d; const b = document.getElementById('mtUndo'); if (b) b.disabled = d; }
+function undoEdit() {
+  if (!undoStack.length || !last) return;
+  const s = undoStack.pop(); manual = { add: new Set(s.add), remove: new Set(s.remove) };
+  saveEdits(); undoUI(); lassoMsg('Последнее изменение отменено.'); run(true);
+}
+$('mUndo').onclick = undoEdit;
+function lassoMsg(t) { const el = document.getElementById('mtMsg'); if (el) el.textContent = t; }
+function lassoModeUI() {
+  const on = mode === 'add' || mode === 'del' || mode === 'keep';
+  for (const [id, m] of [['mAdd', 'add'], ['mDel', 'del'], ['mKeep', 'keep'], ['mtAdd', 'add'], ['mtDel', 'del'], ['mtKeep', 'keep']]) { const b = document.getElementById(id); if (b) b.setAttribute('aria-pressed', mode === m); }
+  $('lassoHelp').classList.toggle('on', on);
+  $('lassoVerb').textContent = mode === 'del' ? 'уберутся из зоны' : mode === 'keep' ? 'останутся, а всё остальное уберётся из зоны' : 'добавятся в зону';
+  const mc = map.getContainer();
+  mc.classList.toggle('lassoing', on);
+  if (on) { map.dragging.disable(); map.boxZoom.disable(); map.doubleClickZoom.disable(); mc.style.touchAction = 'none'; lassoMsg(mode === 'add' ? 'Обведите участок, который нужно добавить. Закончить — эта же кнопка или Esc.' : mode === 'keep' ? 'Обведите ту часть зоны, которую нужно оставить. Всё, что снаружи, уберётся.' : 'Обведите участок, который нужно убрать. Закончить — эта же кнопка или Esc.'); }
+  else { map.dragging.enable(); map.boxZoom.enable(); map.doubleClickZoom.enable(); mc.style.touchAction = ''; if (document.getElementById('mtMsg') && /^Обведите/.test(document.getElementById('mtMsg').textContent)) lassoMsg(''); }
+}
+$('mAdd').onclick = () => { if (!last) { $('err').textContent = 'Сначала постройте зону.'; return; } setMode('add'); };
+$('mKeep').onclick = () => { if (!last) { $('err').textContent = 'Сначала постройте зону.'; return; } setMode('keep'); };
+$('mDel').onclick = () => { if (!last) { $('err').textContent = 'Сначала постройте зону.'; return; } setMode('del'); };
+// панель на карте: те же кнопки рядом с зоной
+const toolCtl = L.control({ position: 'bottomleft' });
+toolCtl.onAdd = () => {
+  const d = L.DomUtil.create('div', 'maptools');
+  d.innerHTML = `<div class="row"><button type="button" id="mtAdd" class="ladd" aria-pressed="false" title="Обвести и добавить"><span aria-hidden="true">+</span>Добавить</button><button type="button" id="mtDel" class="ldel" aria-pressed="false" title="Обвести и убрать"><span aria-hidden="true">−</span>Убрать</button><button type="button" id="mtKeep" class="lkeep" aria-pressed="false" title="Обвести то, что оставить; всё остальное уберётся"><span aria-hidden="true">○</span>Оставить</button><button type="button" id="mtUndo" disabled title="Отменить (Ctrl+Z)"><span aria-hidden="true">↶</span>Отменить</button></div><div class="msg" id="mtMsg" role="status"></div>`;
+  L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
+  d.querySelector('#mtAdd').onclick = () => $('mAdd').onclick();
+  d.querySelector('#mtDel').onclick = () => $('mDel').onclick();
+  d.querySelector('#mtKeep').onclick = () => $('mKeep').onclick();
+  d.querySelector('#mtUndo').onclick = undoEdit;
+  return d;
+};
+toolCtl.addTo(map);
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'z' || e.key === 'я' || e.code === 'KeyZ') && last && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName || '')) { e.preventDefault(); undoEdit(); }
+});
+// точка внутри многоугольника (чётно-нечётное правило: работает и для «восьмёрок»)
+function inPoly(lat, lng, poly) {
+  let ins = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [yi, xi] = poly[i], [yj, xj] = poly[j];
+    if ((yi > lat) !== (yj > lat) && lng < (xj - xi) * (lat - yi) / (yj - yi) + xi) ins = !ins;
+  }
+  return ins;
+}
+function lassoCells(poly, loose) {
+  let a = 90, b = -90, c = 180, d = -180;
+  for (const [la, ln] of poly) { a = Math.min(a, la); b = Math.max(b, la); c = Math.min(c, ln); d = Math.max(d, ln); }
+  const mid = h3.latLngToCell((a + b) / 2, (c + d) / 2, 9);
+  const diag = kmD([a, c], [b, d]);
+  const k = Math.min(45, Math.ceil(diag / 2 / 0.3) + 2);
+  // «Добавить» и «Оставить»: ячейка внутри, если внутри её центр или половина углов.
+  // «Убрать»: захватываем всё, чего коснулась обводка, — тогда по краю не остаётся каймы.
+  const inside = h3.gridDisk(mid, k).filter(x => {
+    const [la, ln] = h3.cellToLatLng(x); if (inPoly(la, ln, poly)) return true;
+    const v = h3.cellToBoundary(x), n = v.filter(([a2, b2]) => inPoly(a2, b2, poly)).length;
+    return loose ? n > 0 : n >= Math.ceil(v.length / 2);
+  });
+  const set = new Set(inside);
+  if (!loose) return [...set];
+  for (let i = 0; i < poly.length; i++) {
+    const [la1, ln1] = poly[i], [la2, ln2] = poly[(i + 1) % poly.length];
+    const steps = Math.max(1, Math.ceil(kmD([la1, ln1], [la2, ln2]) / 0.04));
+    for (let s = 0; s <= steps; s++) set.add(h3.latLngToCell(la1 + (la2 - la1) * s / steps, ln1 + (ln2 - ln1) * s / steps, 9));
+  }
+  return [...set];
+}
+function applyLasso(cells, kind) {
+  if (!last) return;
+  const byH = new Map(last.hexes.map(x => [x.h, x])), origin = h3.latLngToCell(last.point[0], last.point[1], 9);
+  let n = 0, far = 0, skipped = 0;
+  pushUndo();
+  if (kind === 'keep') {
+    // оставить только обведённое: всё, что в зоне и снаружи обводки, убираем
+    const keep = new Set(cells); keep.add(origin);
+    for (const x of last.hexes) if (x.status === 'ok' && !keep.has(x.h)) { if (!manual.add.delete(x.h) || !x.added) manual.remove.add(x.h); n++; }
+    if (!n) { undoStack.pop(); undoUI(); lassoMsg('Вся зона уже внутри обводки — убирать нечего.'); return; }
+    saveEdits(); setMode('keep');
+    lassoMsg(`Оставлено обведённое, убрано ${n} ${cellsWord(n)}. Если нужно, поправьте через «Добавить» или «Убрать».`);
+    keepView = true; try { run(true); } finally { keepView = false; }
+    return;
+  }
+  for (const c of cells) {
+    const x = byH.get(c);
+    if (kind === 'add') {
+      if (x && x.status === 'ok') { if (manual.remove.delete(c)) n++; continue; }
+      if (!x) { const [la, ln] = h3.cellToLatLng(c); if (kmD(last.point, [la, ln]) > 12) { far++; continue; } }
+      if (manual.remove.delete(c) | !manual.add.has(c)) { manual.add.add(c); n++; }
+    } else {
+      if (c === origin) { skipped++; continue; }
+      if (manual.add.delete(c)) { n++; if (x && x.status === 'ok' && !x.added) manual.remove.add(c); continue; }
+      if (x && x.status === 'ok') { manual.remove.add(c); n++; }
+    }
+  }
+  // «Убрать»: если вдоль обводки осталась тонкая кайма в одну ячейку — убираем и её
+  let fringe = 0;
+  if (kind === 'del' && n) {
+    const rem = new Set(cells);
+    const okAfter = new Set(last.hexes.filter(x => x.status === 'ok' && !rem.has(x.h) && !(manual.remove.has(x.h) && !x.added)).map(x => x.h));
+    const okBefore = new Set(last.hexes.filter(x => x.status === 'ok').map(x => x.h));
+    const thin = [];
+    for (const c of okAfter) {
+      if (c === origin) continue;
+      const nb = h3.gridDisk(c, 1).filter(q => q !== c);
+      if (!nb.some(q => rem.has(q))) continue;
+      if (!nb.some(q => !okBefore.has(q))) continue;   // кайма — только между обводкой и внешней границей зоны
+      if (nb.filter(q => okAfter.has(q)).length <= 2) thin.push(c);
+    }
+    for (const c of thin) { const x = byH.get(c); if (manual.add.delete(c) && x && x.added) { fringe++; continue; } manual.remove.add(c); fringe++; }
+  }
+  if (!n) { undoStack.pop(); undoUI(); lassoMsg(kind === 'add' ? 'Внутри обводки нечего добавлять: эти ячейки уже в зоне.' : 'Внутри обводки нет ячеек зоны — убирать нечего.'); return; }
+  saveEdits();
+  const w = cellsWord(n);
+  const one = n % 10 === 1 && n % 100 !== 11;
+  lassoMsg((kind === 'add' ? `${one ? 'Добавлена' : 'Добавлено'} ${n} ${w}.` : `${one ? 'Убрана' : 'Убрано'} ${n} ${w}.`) + (far ? ` Дальше 12 км от ресторана не добавляем (${far}).` : '') + (fringe ? ` Ещё ${fringe} — тонкая кайма вдоль обводки.` : '')+ (skipped ? ' Ячейку ресторана не убираем.' : '') + ` Обведите ещё или нажмите «${kind === 'add' ? 'Добавить' : 'Убрать'}» ещё раз, чтобы закончить.`);
+  keepView = true; try { run(true); } finally { keepView = false; }
+}
+(function lassoTool() {
+  const mc = map.getContainer();
+  let pts = null, px = null, shape = null, pid = null;
+  const color = () => mode === 'del' ? '#C5352B' : mode === 'keep' ? '#2E5BDA' : '#0E7A55';
+  mc.addEventListener('pointerdown', e => {
+    if (mode !== 'add' && mode !== 'del' && mode !== 'keep') return;
+    if (e.target.closest('.leaflet-control')) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    pid = e.pointerId; try { mc.setPointerCapture(pid); } catch (er) {}
+    const ll = map.mouseEventToLatLng(e);
+    pts = [[ll.lat, ll.lng]]; px = [e.clientX, e.clientY];
+    shape = L.polygon(pts, { color: color(), weight: 3, dashArray: '6 5', fillColor: color(), fillOpacity: .15, interactive: false }).addTo(map);
+  }, true);
+  mc.addEventListener('pointermove', e => {
+    if (!pts || e.pointerId !== pid) return;
+    e.preventDefault(); e.stopPropagation();
+    if (Math.hypot(e.clientX - px[0], e.clientY - px[1]) < 4) return;
+    px = [e.clientX, e.clientY];
+    const ll = map.mouseEventToLatLng(e); pts.push([ll.lat, ll.lng]); shape.setLatLngs(pts);
+  }, true);
+  const finish = e => {
+    if (!pts || (e && e.pointerId !== pid)) return;
+    if (e) { e.preventDefault(); e.stopPropagation(); }
+    try { mc.releasePointerCapture(pid); } catch (er) {}
+    const poly = pts; pts = null;
+    if (shape) { map.removeLayer(shape); shape = null; }
+    let cells;
+    if (poly.length < 3) cells = [h3.latLngToCell(poly[0][0], poly[0][1], 9)];   // просто нажатие — одна ячейка
+    else { cells = lassoCells(poly, mode === 'del'); if (!cells.length) cells = [h3.latLngToCell(poly[0][0], poly[0][1], 9)]; }
+    applyLasso(cells, mode);
+  };
+  mc.addEventListener('pointerup', finish, true);
+  mc.addEventListener('pointercancel', e => { if (!pts) return; pts = null; if (shape) { map.removeLayer(shape); shape = null; } }, true);
+})();
+
+$('resetEdits').onclick = () => { pushUndo(); manual = { add: new Set(), remove: new Set() }; saveEdits(); run(true); };
 map.on('click', e => {
+  if (mode === 'add' || mode === 'del' || mode === 'keep') return;
   if (mode === 'line') { draft.push([e.latlng.lat, e.latlng.lng]); drawDraft(); return; }
   if (mode === 'edit') return;
   restName = ''; $('picked').textContent = '📍 точка с карты'; $('coords').value = `${e.latlng.lat.toFixed(6)}, ${e.latlng.lng.toFixed(6)}`; run(); });
