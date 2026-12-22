@@ -262,6 +262,16 @@ body.has-zone .maptools{display:flex}
 .leaflet-container.lassoing{cursor:crosshair}
 .leaflet-container.lassoing .leaflet-interactive{cursor:crosshair}
 @media (max-width:860px){body.has-zone .leaflet-top.leaflet-left{margin-top:58px}}
+.editnote{background:var(--paper);border-radius:var(--r-m);padding:10px 12px;margin:0 0 14px;font-size:13.5px;line-height:1.45;box-shadow:inset 4px 0 0 var(--route)}
+.editnote.warn{box-shadow:inset 4px 0 0 #E0A100}
+.editnote button{margin-top:8px;border:1px solid var(--line-2);background:var(--paper);color:var(--ink);border-radius:var(--r-s);padding:6px 10px;font:600 13px/1.2 inherit;font-family:inherit;cursor:pointer}
+.editnote button:hover{border-color:var(--ink-3)}
+.hwhat{font-size:13px;color:var(--ink-2);margin:10px 0 8px;line-height:1.45}
+.hwhat .warnline{display:block;margin-top:6px;color:var(--loss);font-weight:600}
+.hwhat button{margin-top:6px;border:1px solid var(--line-2);background:var(--paper);color:var(--ink);border-radius:var(--r-s);padding:6px 10px;font:600 13px/1.2 inherit;font-family:inherit;cursor:pointer}
+.hdone{font-size:13px;color:var(--profit);margin-top:8px;line-height:1.45}
+.hdone:empty{display:none}
+.hdone.stale{color:var(--loss);font-weight:600}
 </style>
 </head>
 <body>
@@ -339,6 +349,7 @@ body.has-zone .maptools{display:flex}
 
   <section id="result" hidden aria-live="polite">
     <p class="sum" id="sum"></p>
+    <div class="editnote" id="editNote" hidden></div>
 
     <div class="block">
       <section class="eco" id="pnlBox">
@@ -417,7 +428,9 @@ body.has-zone .maptools{display:flex}
         <div><label class="t" for="tarId">Delivery Tariff ID</label><input type="number" id="tarId" value="6" min="0"></div>
         <div><label class="t" for="timeId">Delivery Time ID</label><input type="number" id="timeId" value="2" min="0"></div>
       </div>
+      <div class="hwhat" id="hermesWhat"></div>
       <button class="go sec" id="hermes">Скачать CSV для Гермеса</button>
+      <div class="hdone" id="hermesDone" role="status"></div>
       <details class="more">
         <summary>Другие выгрузки</summary>
         <div class="exp">
@@ -903,7 +916,7 @@ function setCity(k, move) {
   cityKey = k; renderCities();
   const c = D.cities[k];
   $('restList').innerHTML = c.rest.map(r => `<option value="${r[0].replace(/"/g, '&quot;')}">`).join('');
-  $('foot').textContent = `Данные: доставки ${c.name} за ${c.period}, ${c.orders.toLocaleString('ru-RU')} заказов. Обновлено ${D.updated.split('-').reverse().join('.')}. Версия дашборда: 2026-12-21.3.`;
+  $('foot').textContent = `Данные: доставки ${c.name} за ${c.period}, ${c.orders.toLocaleString('ru-RU')} заказов. Обновлено ${D.updated.split('-').reverse().join('.')}. Версия дашборда: 2026-12-22.`;
   renderLosses(); renderLines(); dealPlaceholders(); renderHours();
   if (move) { map.setView(c.center, c.zoom); clearZone(); }
 }
@@ -976,7 +989,7 @@ function resetAll() {
   if (typeof hideSug === 'function') hideSug();
   if (tabCtl) tabCtl.getContainer().innerHTML = '';
   $('hermesInfo').textContent = 'Тариф и время возьмутся из неё, а текущая зона появится на карте для сравнения.';
-  $('tarId').value = 6; $('timeId').value = 2;
+  $('tarId').value = 6; $('timeId').value = 2; $('hermesDone').textContent = ''; dlSig = null; editNote = null; renderEditNote();
   if ($('hermesFile')) $('hermesFile').value = '';
   dealPlaceholders();
   try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
@@ -1160,8 +1173,52 @@ function renderLines() {
   $('lineList').querySelectorAll('button').forEach(b => b.onclick = () => { ls.splice(+b.dataset.i, 1); store.set('zones.lines', customLines); renderLines(); if (last) run(true); });
 }
 function editKey() { const p = parseCoords($('coords').value); return p ? 'zones.edits.' + p[0].toFixed(4) + ',' + p[1].toFixed(4) : null; }
-function loadEdits() { if (window._sharedEdits) { const s = window._sharedEdits; window._sharedEdits = null; manual = { add: new Set(s.add), remove: new Set(s.remove) }; saveEdits(); return; } const v = store.get(editKey()); manual = { add: new Set(v ? v.add : []), remove: new Set(v ? v.remove : []) }; }
-function saveEdits() { const k = editKey(); if (k) store.set(k, { add: [...manual.add], remove: [...manual.remove] }); }
+// Ручные правки хранятся на этом компьютере (по точке) и в ссылке. У каждой версии есть время сохранения:
+// если открыть старую ссылку или закладку, она не затрёт более новые правки, сделанные здесь.
+let editsT = 0, editNote = null;
+const editsOf = v => ({ add: new Set(v ? v.add || [] : []), remove: new Set(v ? v.remove || [] : []) });
+const sameEdits = (a, b) => { const s = x => [...(x.add || [])].sort().join() + '|' + [...(x.remove || [])].sort().join(); return s(a) === s(b); };
+const hasEdits = v => !!v && ((v.add || []).length + (v.remove || []).length) > 0;
+const tText = t => t ? new Date(t).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'без даты';
+function loadEdits() {
+  const k = editKey(), local = k ? store.get(k) : null;
+  editNote = null;
+  if (window._sharedEdits) {
+    const s = window._sharedEdits; window._sharedEdits = null;
+    // более новая версия на этом компьютере (в том числе «правки сброшены») важнее старой ссылки
+    if (local && local.t && !sameEdits(local, s) && local.t > (s.t || 0)) {
+      manual = editsOf(local); editsT = local.t;
+      editNote = { kind: 'localNewer', local, link: s };
+      return;
+    }
+    manual = editsOf(s); editsT = s.t || (hasEdits(s) ? Date.now() : 0);
+    if (k) store.set(k, { add: [...manual.add], remove: [...manual.remove], t: editsT });
+    if (hasEdits(s) && !(local && sameEdits(local, s))) editNote = { kind: 'link', link: s, local: hasEdits(local) ? local : null };
+    return;
+  }
+  manual = editsOf(local); editsT = (local && local.t) || 0;
+  if (hasEdits(local)) editNote = { kind: 'local', local };
+}
+function saveEdits() {
+  const k = editKey(); editsT = Date.now(); editNote = null;
+  if (k) store.set(k, { add: [...manual.add], remove: [...manual.remove], t: editsT });
+}
+function renderEditNote() {
+  const el = $('editNote');
+  if (!editNote) { el.hidden = true; el.innerHTML = ''; return; }
+  const cnt = v => `добавлено ${(v.add || []).length}, убрано ${(v.remove || []).length} ${cellsWord((v.remove || []).length)}`;
+  el.hidden = false; el.classList.toggle('warn', editNote.kind === 'localNewer');
+  if (editNote.kind === 'localNewer') {
+    el.innerHTML = `Открыта ссылка со старой версией правок (${tText(editNote.link.t)}). На этом компьютере есть более новая версия этой зоны — от ${tText(editNote.local.t)}${hasEdits(editNote.local) ? '' : ', без ручных правок'}, она и показана.<br><button type="button" id="useLink">Показать версию из ссылки</button>`;
+    $('useLink').onclick = () => { pushUndo(); manual = editsOf(editNote.link); saveEdits(); run(true); };
+  } else if (editNote.kind === 'link') {
+    el.innerHTML = `Ручные правки зоны взяты из ссылки (сохранены ${tText(editNote.link.t)}): ${cnt(editNote.link)}.` + (editNote.local ? `<br><button type="button" id="useLocal">Вернуть мои правки на этом компьютере (${tText(editNote.local.t)})</button>` : '');
+    if (editNote.local) $('useLocal').onclick = () => { pushUndo(); manual = editsOf(editNote.local); saveEdits(); run(true); };
+  } else {
+    el.innerHTML = `Загружены ваши сохранённые ручные правки для этой точки (${tText(editNote.local.t)}): ${cnt(editNote.local)}.<br><button type="button" id="dropEdits">Начать без правок</button>`;
+    $('dropEdits').onclick = () => { pushUndo(); manual = { add: new Set(), remove: new Set() }; saveEdits(); run(true); };
+  }
+}
 function toggleHex(x) {
   pushUndo();
   if (x.status === 'ok') { if (manual.add.has(x.h)) manual.add.delete(x.h); else manual.remove.add(x.h); }
@@ -1377,7 +1434,7 @@ function run(keepHours) {
   draw(last);
   fillLabelIfMissing(p);
   const shareLines = (customLines[cityKey] || []).map(l => l.allowKm + '@' + l.pts.map(q => q[0] + ',' + q[1]).join(';')).join('|');
-  location.hash = new URLSearchParams({ sl: shareLines, ma: [...manual.add].join('.'), mr: [...manual.remove].join('.'), lat: p[0].toFixed(6), lng: p[1].toFixed(6), brand: $('brand').value, km: maxKm, min: limit, h: hours.join(','), r: restName, extra: extra.map(e => e[1].toFixed(6) + ',' + e[2].toFixed(6)).join(';') }).toString();
+  location.hash = new URLSearchParams({ sl: shareLines, ma: [...manual.add].join('.'), mr: [...manual.remove].join('.'), mt: editsT ? String(editsT) : '', lat: p[0].toFixed(6), lng: p[1].toFixed(6), brand: $('brand').value, km: maxKm, min: limit, h: hours.join(','), r: restName, extra: extra.map(e => e[1].toFixed(6) + ',' + e[2].toFixed(6)).join(';') }).toString();
 }
 
 function draw(z) {
@@ -1420,6 +1477,8 @@ function draw(z) {
   renderEco(z);
   renderPnl();
   renderDip();
+  renderEditNote();
+  renderHermesWhat();
   dealPlaceholders();
   $('keys').innerHTML = Object.entries(STATUS).filter(([k]) => z.counts[k]).map(([k, s]) =>
     `<div><span class="k" style="background:${s.fill};opacity:.8;border:1px ${s.dash ? 'dashed' : 'solid'} ${s.stroke}"></span>${s.label}: ${z.counts[k]}</div>`).join('') +
@@ -1575,6 +1634,24 @@ function placeName() {
   const pk = ($('picked').textContent || '').replace('📍 ', '').trim();
   const lbl = restName || (pk && !/^точка (из ссылки|с карты)$/.test(pk) ? pk : '');
   return lbl.replace(/[\\/:*?"<>|#%&{}$!'@`=+]+/g, ' ').replace(/[,.]+/g, ' ').replace(/\s+/g, '_').replace(/^_+|_+$/g, '').slice(0, 70);
+}
+// время скачивания в имени файла: каждый скачанный файл со своим именем, без «(1)», «(2)»
+function stamp() { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}_${z(d.getHours())}-${z(d.getMinutes())}-${z(d.getSeconds())}`; }
+// что именно уйдёт в Гермес — видно до скачивания
+let dlSig = null;
+const zoneSig = () => last ? last.hexes.filter(x => x.status === 'ok').map(x => x.h).sort().join() + '|' + $('tarId').value + '|' + $('timeId').value : '';
+function renderHermesWhat() {
+  const el = $('hermesWhat'); if (!last) { el.innerHTML = ''; return; }
+  const done = $('hermesDone');
+  if (dlSig && done.textContent && zoneSig() !== dlSig) { done.classList.add('stale'); done.textContent = 'Зона изменилась после последнего скачивания — скачайте CSV заново, прежний файл уже не подходит.'; }
+  else if (dlSig && zoneSig() === dlSig && done.classList.contains('stale')) { done.classList.remove('stale'); done.textContent = 'Зона такая же, как в последнем скачанном файле.'; }
+  const n = last.hexes.filter(x => x.status === 'ok').length;
+  const vn = { time: 'По времени', bal: 'Сбалансированная', max: 'Максимум заработка' }[variant] || '';
+  const ed = manual.add.size + manual.remove.size;
+  let s = `Будет выгружено: <b>${n} ${cellsWord(n)}</b> (${(n * 7).toLocaleString('ru-RU')} строк), вариант «${vn}»${ed ? ', с ручными правками' : ''}, ${last.hours.length ? 'на час ' + HL(last.hours[0]) + '–' + HL((last.hours[0] + 1) % 24) : 'на весь день'}.`;
+  if (last.hours.length) s += `<span class="warnline">Внимание: это зона только на ${HL(last.hours[0])}–${HL((last.hours[0] + 1) % 24)}, а не на весь день.${dipAuto && dipLast && dipLast.added.size ? ' Жёлтая добавка на часы спада сюда не входит — её скачивает кнопка в блоке «Зона по часам».' : ''}</span><button type="button" id="hwAllDay">Вернуть «Весь день»</button>`;
+  el.innerHTML = s;
+  const b = document.getElementById('hwAllDay'); if (b) b.onclick = () => $('allday').click();
 }
 function fileName(ext) {
   const p = last.point, nm = placeName();
@@ -1812,6 +1889,7 @@ function dipBanner() {
   $('sum').insertAdjacentHTML('beforeend', `<span id="sumDip" style="display:block;margin-top:8px;color:var(--amber);font-weight:600">${txt}.</span>`);
 }
 function drawDip() {
+  if (last) renderHermesWhat();
   if (dipLayer) { map.removeLayer(dipLayer); dipLayer = null; }
   const show = dipShowOn || dipAuto;
   $('dipShow').setAttribute('aria-pressed', show);
@@ -1833,7 +1911,7 @@ $('dipHermes').onclick = () => {
   if (!dipLast || !dipLast.added.size) return;
   const zone = { point: last.point, hexes: [...dipLast.B, ...dipLast.added].map(h => ({ h, status: 'ok' })) };
   const rows = [HERMES_HEAD].concat(hermesRows(zone));
-  save(fileName('csv').replace('zona_', 'hermes_').replace(/\.csv$/, '_spad_' + dipLast.label + '.csv'), rows.map(r => r.join(',')).join('\r\n') + '\r\n', 'text/csv');
+  save(fileName('csv').replace('zona_', 'hermes_').replace(/\.csv$/, '_spad_' + dipLast.label + '_' + stamp() + '.csv'), rows.map(r => r.join(',')).join('\r\n') + '\r\n', 'text/csv');
 };
 // Перебираем порог маржи: сбалансированная зона (сохраняем ≥ 70% заказов) и максимум прибыли
 const KEEP = 0.7;
@@ -1990,7 +2068,11 @@ const HERMES_HEAD = ['Area Key', 'Delivery Tariff ID', 'Delivery Time ID', 'Is R
 $('hermes').onclick = () => {
   if (!last) return;
   const rows = [HERMES_HEAD].concat(hermesRows(last));
-  save(fileName('csv').replace('zona_', 'hermes_'), rows.map(r => r.join(',')).join('\r\n') + '\r\n', 'text/csv');
+  const fn = fileName('csv').replace('zona_', 'hermes_').replace(/\.csv$/, '_' + stamp() + '.csv');
+  save(fn, rows.map(r => r.join(',')).join('\r\n') + '\r\n', 'text/csv');
+  const n = rows.length - 1;
+  dlSig = zoneSig(); $('hermesDone').classList.remove('stale');
+  $('hermesDone').textContent = `Скачан файл «${fn}»: ${n / 7} ${cellsWord(n / 7)} зоны, ${n.toLocaleString('ru-RU')} строк. В Гермес загружайте именно его — время в имени файла показывает, что он самый новый.`;
 };
 $('geo').onclick = () => {
   if (!last) return;
@@ -2016,7 +2098,7 @@ if (q.get('lat')) {
   if (q.get('km')) $('maxKm').value = q.get('km'); if (q.get('min')) $('limit').value = q.get('min');
   if (q.get('h')) { hours = q.get('h').split(',').filter(Boolean).map(Number).slice(0, 1); renderHours(); }
   if (q.get('r')) restName = q.get('r');
-  window._sharedEdits = (q.get('ma') || q.get('mr')) ? { add: (q.get('ma') || '').split('.').filter(Boolean), remove: (q.get('mr') || '').split('.').filter(Boolean) } : null;
+  window._sharedEdits = (q.get('ma') || q.get('mr') || q.get('mt')) ? { add: (q.get('ma') || '').split('.').filter(Boolean), remove: (q.get('mr') || '').split('.').filter(Boolean), t: +q.get('mt') || 0 } : null;
   if (q.get('sl')) {
     const p0 = parseCoords(`${q.get('lat')}, ${q.get('lng')}`), ck = p0 && nearestCity(p0);
     if (ck) { customLines[ck] = q.get('sl').split('|').filter(Boolean).map((s, i) => { const [a, pts] = s.split('@'); return { allowKm: +a || 0, name: 'Стоп-линия ' + (i + 1), pts: pts.split(';').map(t => t.split(',').map(Number)) }; }); store.set('zones.lines', customLines); }
